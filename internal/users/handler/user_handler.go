@@ -27,13 +27,16 @@ func NewUserHandler(svc service.UserService, logger *zap.Logger) *UserHandler {
 func (h *UserHandler) RegisterRoutes(rg *gin.RouterGroup) {
 	users := rg.Group("/users")
 	{
+		// ADMIN only
 		users.GET("", middleware.AuthRequired(), middleware.RoleRequired("ADMIN"), h.ListUsers)
-		users.GET("/:id", middleware.AuthRequired(), h.GetUser)
-		users.PUT("/:id", middleware.AuthRequired(), h.UpdateUser)
 		users.PATCH("/:id/role", middleware.AuthRequired(), middleware.RoleRequired("ADMIN"), h.UpdateUserRole)
 		users.DELETE("/:id", middleware.AuthRequired(), middleware.RoleRequired("ADMIN"), h.DeleteUser)
-		users.PUT("/:id/password", middleware.AuthRequired(), h.ChangePassword)
+
+		// Any authenticated user (ownership enforced in handler)
 		users.GET("/me", middleware.AuthRequired(), h.GetMe)
+		users.GET("/:id", middleware.AuthRequired(), h.GetUser)
+		users.PUT("/:id", middleware.AuthRequired(), h.UpdateUser)
+		users.PUT("/:id/password", middleware.AuthRequired(), h.ChangePassword)
 	}
 }
 
@@ -69,7 +72,7 @@ func (h *UserHandler) GetUser(c *gin.Context) {
 		return
 	}
 
-	// Users can only fetch their own profile unless ADMIN
+	// Resource-level ownership check: ADMIN can view anyone, others only themselves.
 	callerID, _ := middleware.GetUserID(c)
 	role, _ := middleware.GetUserRole(c)
 	if role != "ADMIN" && callerID != id {
@@ -106,6 +109,7 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 		return
 	}
 
+	// Resource-level ownership check: ADMIN can update anyone, others only themselves.
 	callerID, _ := middleware.GetUserID(c)
 	role, _ := middleware.GetUserRole(c)
 	if role != "ADMIN" && callerID != id {
@@ -147,6 +151,7 @@ func (h *UserHandler) ChangePassword(c *gin.Context) {
 		return
 	}
 
+	// Resource-level ownership check: users can only change their own password.
 	callerID, _ := middleware.GetUserID(c)
 	if callerID != id {
 		response.Forbidden(c, "you may only change your own password")

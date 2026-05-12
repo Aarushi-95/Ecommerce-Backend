@@ -23,9 +23,11 @@ func NewPaymentHandler(svc service.PaymentService, logger *zap.Logger) *PaymentH
 func (h *PaymentHandler) RegisterRoutes(rg *gin.RouterGroup) {
 	payments := rg.Group("/payments", middleware.AuthRequired())
 	{
-		payments.POST("/initiate", h.InitiatePayment)
-		payments.POST("/confirm", h.ConfirmPayment)
-		payments.GET("/:id", h.GetPayment)
+		// CUSTOMER only — initiates payments
+		payments.POST("/initiate", middleware.RoleRequired("CUSTOMER"), h.InitiatePayment)
+		// ADMIN or CUSTOMER — confirming and viewing payments
+		payments.POST("/confirm", middleware.RoleRequired("ADMIN", "CUSTOMER"), h.ConfirmPayment)
+		payments.GET("/:id", middleware.RoleRequired("ADMIN", "CUSTOMER"), h.GetPayment)
 	}
 }
 

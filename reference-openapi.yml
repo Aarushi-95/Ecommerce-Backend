@@ -1,0 +1,2477 @@
+openapi: "3.0.1"
+info:
+  description: "Provides operations for Navigator Resource-management"
+  title: "Navigator Resource Management API"
+  version: "0.1.0"
+security:
+  - Scopes: []
+  - Roles: []
+paths:
+  /api/v1/clusters/{id}:
+    get:
+      tags:
+        - Clusters
+      summary: "Get a specific Cluster by ID"
+      description: Get a specific Cluster by ID
+      security:
+        - Scopes: ["read:all", "write:all", "read:clusters", "write:clusters"]
+        - Roles:
+            [
+              "Beta",
+              "ResourceGovernors",
+              "User",
+              "CustomerSuccess",
+              "SolutionArchitect",
+              "TAM",
+              "Operator",
+              "Admin",
+            ]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: "Clusters"
+          $ref: "#/components/responses/OperatorClusterResponse"
+        "400":
+          description: "Invalid"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+    put:
+      summary: Update a specific Cluster by ID
+      tags:
+        - Clusters
+      description: "Update a specific Cluster by ID"
+      security:
+        - Scopes: ["write:all", "write:clusters"]
+        - Roles: ["Beta", "ResourceGovernors", "Operator"]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        $ref: "#/components/requestBodies/UpdateOperatorCluster"
+      responses:
+        "200":
+          description: "Updated"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarningsResponse"
+        "400":
+          description: "Invalid"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Data not found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+    delete:
+      summary: Delete a specific Cluster by ID
+      tags:
+        - Clusters
+      description: "Delete a specific Cluster by ID"
+      security:
+        - Scopes: ["write:all", "write:clusters"]
+        - Roles: ["Beta", "ResourceGovernors", "Operator"]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: "Deleted"
+        "400":
+          description: "Invalid"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Data not found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+    patch:
+      summary: Update a cluster using JSON Patch
+      description: |
+        Partially update a cluster using JSON Patch operations (RFC 6902)
+        **Examples**:
+        - To update a top-level field such as the cluster name:
+          ```json
+          [
+            { "op": "add", "path": "/name", "value": "cluster-name" }
+          ]
+          ```
+        - To append a new Capacity Reservation ID to the `cr_ids` array inside `data`:
+          ```json
+          [
+            { "op": "add", "path": "/data/cr_ids/-", "value": "cr_id" }
+          ]
+          ```
+          > Note: `/-` appends to the end of the array.
+        - To remove a Capacity Reservation ID from the `cr_ids` array inside `data`:
+          ```json
+          [
+            { "op": "remove", "path": "/data/cr_ids/-/cr_id" }
+          ]
+          ```
+      security:
+        - Scopes: ["write:all", "write:clusters"]
+        - Roles: []
+      tags:
+        - Clusters
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json-patch+json:
+            schema:
+              type: array
+              items:
+                type: object
+                required:
+                  - op
+                  - path
+                properties:
+                  op:
+                    type: string
+                    enum: [add, remove]
+                    description: The operation to perform
+                  path:
+                    type: string
+                    description: A JSON Pointer path
+                    example: "/data/cr_ids/-"
+                  value:
+                    description: The value to add, remove
+                    AnyValue: {}
+      responses:
+        "200":
+          description: Cluster updated successfully
+        "400":
+          description: Invalid patch document or operation
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: Operator or cluster not found
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: Internal server error
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v1/clusters:
+    get:
+      tags:
+        - Clusters
+      summary: List all clusters
+      description: List all the Clusters
+      security:
+        - Scopes: ["read:all", "write:all", "read:clusters", "write:clusters"]
+        - Roles:
+            [
+              "Beta",
+              "ResourceGovernors",
+              "User",
+              "CustomerSuccess",
+              "SolutionArchitect",
+              "TAM",
+              "Operator",
+              "Admin",
+            ]
+      parameters:
+        - name: "sortBy"
+          description: |
+            Return cluster sorted by the specified field and order. Supported fields listed below.
+            ```json
+            ["region","resource_provider","gpu","cluster_activated_date", "cluster_activation_eta", "cluster_build_ticket","target_capacity", "cluster_capacity", "cluster_removed_date", "cluster_removal_ticket", "cluster_type", "csp_account", "id", "multi_tenant", "name", "next_action_by", "operator", "operator_entitlement_id", "plan_of_record_document", "status"]
+
+          in: "query"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sort"
+        - name: "filters"
+          description: |
+            Return clusters that match the supported filters listed below.
+            ```json
+            ["active_transfer", "cluster_activated_date", "cluster_activation_eta", "cluster_capacity", "cluster_pic", "cluster_removed_date", "cluster_type", "csp_account", "customer_entitlement_id", "customer_id", "id", "name", "next_action_by", "non_reporting", "operator_entitlement_id", "operator_id", "plan_of_record_document", "status", "target_capacity", "resource_provider_id", "gpu_id", "engagement_type", "resource_provider_region_id", "delivery_id"]
+          in: "query"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterFilter"
+        - name: "pageSize"
+          description: "Number of Resources to return per page. Must be a multiple of 10. Default value is 10, maximum value is 100. Exclusive with pageToken."
+          in: "query"
+          schema:
+            type: "integer"
+            multipleOf: 10
+            maximum: 100
+            minimum: 10
+            default: 10
+        - name: "pageToken"
+          description: "Which page of results to return. Exclusive with pageSize."
+          in: "query"
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "List of Clusters"
+          $ref: "#/components/responses/GetAllOperatorClusterResponse"
+        "400":
+          description: "Invalid"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+    post:
+      tags:
+        - Clusters
+      summary: Create a new Cluster
+      description: Create a new Cluster
+      security:
+        - Scopes: ["write:all", "write:clusters"]
+        - Roles: ["Beta", "ResourceGovernors", "Operator"]
+      requestBody:
+        $ref: "#/components/requestBodies/CreateOperatorCluster"
+      responses:
+        "201":
+          description: "Created"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdObject"
+        "400":
+          description: "Invalid"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Data not found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v2/clusters:
+    get:
+      tags:
+        - Clusters
+      summary: List all clusters (v2)
+      description: List all the Clusters with cluster access details
+      security:
+        - Scopes: ["read:all", "write:all", "read:clusters", "write:clusters"]
+        - Roles:
+            [
+              "Beta",
+              "ResourceGovernors",
+              "User",
+              "CustomerSuccess",
+              "SolutionArchitect",
+              "TAM",
+              "Operator",
+              "Admin",
+            ]
+      parameters:
+        - name: "sortBy"
+          description: |
+            Return cluster sorted by the specified field and order. Supported fields listed below.
+            ```json
+            ["region","resource_provider","gpu","cluster_activated_date", "cluster_activation_eta", "cluster_build_ticket","target_capacity", "cluster_capacity", "cluster_removed_date", "cluster_removal_ticket", "cluster_type", "csp_account", "id", "multi_tenant", "name", "next_action_by", "operator", "operator_entitlement_id", "plan_of_record_document", "status"]
+
+          in: "query"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sort"
+        - name: "filters"
+          description: |
+            Return clusters that match the supported filters listed below.
+            ```json
+            ["cluster_activated_date", "cluster_activation_eta", "cluster_capacity", "cluster_pic", "cluster_removed_date", "cluster_type", "csp_account", "customer_entitlement_id", "customer_id", "id", "name", "next_action_by", "non_reporting", "operator_entitlement_id", "operator_id", "plan_of_record_document", "status", "target_capacity", "resource_provider_id", "gpu_id", "engagement_type", "resource_provider_region_id", "cluster_access_status", "delivery_id"]
+          in: "query"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterFilter"
+        - name: "pageSize"
+          description: "Number of Resources to return per page. Must be a multiple of 10. Default value is 10, maximum value is 100. Exclusive with pageToken."
+          in: "query"
+          schema:
+            type: "integer"
+            multipleOf: 10
+            maximum: 100
+            minimum: 10
+            default: 10
+        - name: "pageToken"
+          description: "Which page of results to return. Exclusive with pageSize."
+          in: "query"
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "List of Clusters"
+          $ref: "#/components/responses/GetAllOperatorClusterResponseV2"
+        "400":
+          description: "Invalid"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v1/clusters/{id}/phases:
+    get:
+      tags:
+        - Cluster Phases
+      summary: List all phases for a cluster
+      description: Get all phases for a specific cluster
+      security:
+        - Scopes: ["read:all", "write:all", "read:clusters", "write:clusters"]
+        - Roles:
+            [
+              "Beta",
+              "ResourceGovernors",
+              "User",
+              "CustomerSuccess",
+              "SolutionArchitect",
+              "TAM",
+              "Operator",
+              "Admin",
+            ]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: "List of cluster phases"
+          $ref: "#/components/responses/OperatorClusterPhaseListResponse"
+        "400":
+          description: "Invalid"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+    put:
+      tags:
+        - Cluster Phases
+      summary: Upsert cluster phases
+      description: Replace all phases for a cluster with the provided array. Phases with ID will be updated, phases without ID will be created, phases not in the array will be soft deleted.
+      security:
+        - Scopes: ["write:all", "write:clusters"]
+        - Roles: ["Beta", "ResourceGovernors", "Operator"]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        $ref: "#/components/requestBodies/UpsertOperatorClusterPhases"
+      responses:
+        "200":
+          description: "Phases updated successfully"
+          $ref: "#/components/responses/OperatorClusterPhaseListResponse"
+        "400":
+          description: "Invalid"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Cluster not found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v1/cluster-access:
+    post:
+      tags:
+        - Cluster Access
+      summary: Create Cluster Access
+      description: Create a cluster access
+      security:
+        - Scopes: ["write:all", "write:cluster-access"]
+        - Roles: ["Beta", "ResourceGovernors", "TAM"]
+      requestBody:
+        $ref: "#/components/requestBodies/CreateCustomerEntitlementCluster"
+      responses:
+        "201":
+          description: "Created"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdObject"
+        "400":
+          description: "Invalid"
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Data not found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+    get:
+      tags:
+        - Cluster Access
+      summary: List Clusters Access
+      description: List all Clusters Access
+      security:
+        - Scopes:
+            [
+              "read:all",
+              "write:all",
+              "read:cluster-access",
+              "write:cluster-access",
+            ]
+        - Roles:
+            [
+              "Beta",
+              "ResourceGovernors",
+              "User",
+              "CustomerSuccess",
+              "SolutionArchitect",
+              "TAM",
+              "Operator",
+            ]
+      parameters:
+        - name: "sortBy"
+          description: |
+            Return cluster sorted by the specified field and order. Supported fields listed below.
+            ```json
+            ["gpu","engagement_type","customer","actual_start_date", "capacity", "cluster_name", "customer_entitlement_id", "customer_folder", "id", "initiative", "internal_slack_channel", "next_action_by", "offboarded_date", "offboarding_ticket", "onboarding_ticket", "operator", operator_cluster_id, "request_id", "status", "tam_pic_id"]
+          in: "query"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sort"
+        - name: "filters"
+          description: |
+            Return Cluster Access that match the supported filters listed below.
+            ```json
+            ["actual_start_date", "capacity", "cluster_status", "customer_entitlement_id", "customer_folder", "id", "initiative_id", "internal_slack_channel", "next_action_by", "offboarded_date", "offboarding_ticket", "onboarding_ticket", "operator_cluster_id", "operator_cluster_name", "operator_id", "request_id", "resource_provider_id", "resource_provider_region_id", "status", "tam_pic_id", "customer_id", "engagement_type", "gpu_id"]
+          in: "query"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterFilter"
+        - name: "pageSize"
+          description: "Number of Resources to return per page. Must be a multiple of 10. Default value is 10, maximum value is 100. Exclusive with pageToken."
+          in: "query"
+          schema:
+            type: "integer"
+            multipleOf: 10
+            maximum: 100
+            minimum: 10
+            default: 10
+        - name: "pageToken"
+          description: "Which page of results to return. Exclusive with pageSize."
+          in: "query"
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "List Clusters Access"
+          $ref: "#/components/responses/GetAllCustomerClusterAccessListResponse"
+        "400":
+          description: "Invalid"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v1/cluster-access/{id}:
+    patch:
+      tags:
+        - Cluster Access
+      summary: Update Cluster Access
+      description: "Update a Clusters Access"
+      security:
+        - Scopes: ["write:all", "write:cluster-access"]
+        - Roles: ["Beta", "ResourceGovernors", "TAM", "CustomerSuccess"]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        $ref: "#/components/requestBodies/UpdateCustomerEntitlementCluster"
+      responses:
+        "200":
+          description: "Updated"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarningsResponse"
+        "400":
+          description: "Invalid"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Data not found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+    delete:
+      tags:
+        - Cluster Access
+      description: "Delete Cluster Access"
+      summary: Delete Cluster Access
+      security:
+        - Scopes: ["write:all", "write:cluster-access"]
+        - Roles: ["Beta", "ResourceGovernors", "TAM", "CustomerSuccess"]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: "Deleted"
+        "400":
+          description: "Invalid"
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Data not found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v1/cluster-access/{id}/activity-history:
+    get:
+      tags:
+        - Cluster Access
+      summary: List Cluster Access Activity History
+      description: List Cluster Access Activity History with pagination
+      security:
+        - Scopes: ["read:all", "read:activity-history-cluster-access"]
+        - Roles:
+            [
+              "Beta",
+              "ResourceGovernors",
+              "User",
+              "CustomerSuccess",
+              "SolutionArchitect",
+              "TAM",
+              "Operator",
+            ]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: "pageSize"
+          description: "Number of Audit Logs to return per page. Must be a multiple of 10. Default value is 10, maximum value is 100. Exclusive with pageToken."
+          in: "query"
+          schema:
+            type: "integer"
+            multipleOf: 10
+            maximum: 100
+            minimum: 10
+        - name: "pageToken"
+          description: "Which page of results to return. Exclusive with pageSize."
+          in: "query"
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "List of Cluster Access Activity History"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AuditInfo"
+                  paginationInfo:
+                    $ref: "#/components/schemas/PaginationInfo"
+        "400":
+          description: "Invalid"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v1/clusters/{id}/activity-history:
+    get:
+      tags:
+        - Clusters
+      summary: List Cluster Activity History
+      description: List Cluster Activity History with pagination
+      security:
+        - Scopes: ["read:all", "read:activity-history-cluster"]
+        - Roles:
+            [
+              "Beta",
+              "ResourceGovernors",
+              "User",
+              "CustomerSuccess",
+              "SolutionArchitect",
+              "TAM",
+              "Operator",
+            ]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: "pageSize"
+          description: "Number of Audit Logs to return per page. Must be a multiple of 10. Default value is 10, maximum value is 100. Exclusive with pageToken."
+          in: "query"
+          schema:
+            type: "integer"
+            multipleOf: 10
+            maximum: 100
+            minimum: 10
+        - name: "pageToken"
+          description: "Which page of results to return. Exclusive with pageSize."
+          in: "query"
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "List of Operator Cluster Activity History"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AuditInfo"
+                  paginationInfo:
+                    $ref: "#/components/schemas/PaginationInfo"
+        "400":
+          description: "Invalid"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v1/cluster-summary:
+    get:
+      tags:
+        - Cluster Summary
+      summary: Cluster Summary
+      description: Get Cluster Summary
+      security:
+        - Scopes: ["read:all", "write:all", "read:summary-cluster"]
+        - Roles:
+            [
+              "Beta",
+              "ResourceGovernors",
+              "User",
+              "CustomerSuccess",
+              "SolutionArchitect",
+              "TAM",
+              "Operator",
+            ]
+      parameters:
+        - name: "filters"
+          description: |
+            Return only Cluster Summary that match the supported filters listed below.
+            ```json
+            ["cluster_access_status", "cluster_status", "gpu_id", "resource_provider_id", "resource_provider_region_id", "operator_id", "initiative_id", "customer_id", "engagement_type", "spot", "revenue_generating", "donation", "external_designated", "multi_tenant"]
+          in: "query"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterSummaryFilter"
+      responses:
+        "200":
+          description: "Cluster Summary"
+          $ref: "#/components/responses/ClusterSummaryResponse"
+        "400":
+          description: "Invalid"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v1/clusters/{id}/comments:
+    get:
+      security:
+        - Scopes:
+            [
+              "read:all",
+              "write:all",
+              "read:clusters-comments",
+              "write:clusters-comments",
+            ]
+        - Roles:
+            [
+              "Beta",
+              "ResourceGovernors",
+              "User",
+              "CustomerSuccess",
+              "SolutionArchitect",
+              "TAM",
+              "Operator",
+            ]
+      operationID: GetApiV1ClustersIdComments
+      tags:
+        - Cluster Comments
+      summary: "Retrieve all comments for a specific cluster"
+      description: "Get Cluster Comments"
+      parameters:
+        - name: "id"
+          in: "path"
+          description: "ID of the Cluster"
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          $ref: "#/components/responses/CommentList"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+    post:
+      security:
+        - Scopes: ["write:all", "write:clusters-comments"]
+        - Roles: ["Beta", "ResourceGovernors", "Operator"]
+      operationID: PostApiV1ClustersIdComments
+      tags:
+        - Cluster Comments
+      summary: "Post a new comment to a specific cluster"
+      description: "Create a Cluster comment"
+      parameters:
+        - name: "id"
+          in: "path"
+          description: "ID of the Cluster"
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        $ref: "#/components/requestBodies/CreateComment"
+      responses:
+        "201":
+          description: "Created"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdObject"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v1/clusters/comments/{id}:
+    patch:
+      security:
+        - Scopes: ["write:all", "write:cluster-comments"]
+        - Roles: ["Beta", "ResourceGovernors", "Operator"]
+      operationID: PatchApiV1ClusterssCommentsId
+      tags:
+        - Cluster Comments
+      summary: "Patch a comment to a specific cluster"
+      description: "Update a Cluster comment"
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        $ref: "#/components/requestBodies/UpdateComment"
+      responses:
+        "200":
+          description: "Updated"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+    delete:
+      security:
+        - Scopes: ["write:all", "write:cluster-comments"]
+        - Roles: ["Beta", "ResourceGovernors", "Operator"]
+      operationID: DeleteApiV1ClustersCommentsId
+      tags:
+        - Cluster Comments
+      summary: "Delete a comment to a specific cluster"
+      description: "Delete a comment to a specific cluster"
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "204":
+          description: "Deleted"
+        "400":
+          description: "Bad request"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not found"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v1/cluster-access/{id}/comments:
+    get:
+      security:
+        - Scopes:
+            [
+              "read:all",
+              "write:all",
+              "read:clusters-access-comments",
+              "write:clusters-access-comments",
+            ]
+        - Roles:
+            [
+              "Beta",
+              "ResourceGovernors",
+              "User",
+              "CustomerSuccess",
+              "SolutionArchitect",
+              "TAM",
+              "Operator",
+            ]
+      operationID: GetApiV1ClusterAccessIdComments
+      tags:
+        - Cluster Access Comments
+      summary: "Retrieve all comments for a specific cluster access"
+      description: "Get Cluster Access Comments"
+      parameters:
+        - name: "id"
+          in: "path"
+          description: "ID of the Cluster Access"
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          $ref: "#/components/responses/CommentList"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+    post:
+      security:
+        - Scopes: ["write:all", "write:clusters-access-comments"]
+        - Roles: ["Beta", "ResourceGovernors", "TAM"]
+      operationID: PostApiV1ClusterAccessIdComments
+      tags:
+        - Cluster Access Comments
+      summary: "Post a new comment to a specific cluster access"
+      description: "Create a Cluster Access comment"
+      parameters:
+        - name: "id"
+          in: "path"
+          description: "ID of the Cluster Access"
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        $ref: "#/components/requestBodies/CreateComment"
+      responses:
+        "201":
+          description: "Created"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdObject"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+  /api/v1/cluster-access/comments/{id}:
+    patch:
+      security:
+        - Scopes: ["write:all", "write:clusters-access-comments"]
+        - Roles: ["Beta", "ResourceGovernors", "TAM"]
+      operationID: PatchApiV1ClusterAccessCommentsId
+      tags:
+        - Cluster Access Comments
+      summary: "Patch a comment to a specific cluster access"
+      description: "Update a Cluster Access comment"
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        $ref: "#/components/requestBodies/UpdateComment"
+      responses:
+        "200":
+          description: "Updated"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+    delete:
+      security:
+        - Scopes: ["write:all", "write:clusters-access-comments"]
+        - Roles: ["Beta", "ResourceGovernors", "TAM"]
+      operationID: DeleteApiV1ClusterAccessCommentsId
+      tags:
+        - Cluster Access Comments
+      summary: "Delete a comment to a specific cluster access"
+      description: "Delete a comment to a specific cluster access"
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "204":
+          description: "Deleted"
+        "400":
+          description: "Bad request"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not found"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+components:
+  securitySchemes:
+    Scopes:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: ${SSA_TOKEN_URL}
+          scopes:
+            read:all: Read Access
+            write:all: Full Write Access
+            read:clusters: Read Clusters
+            write:clusters: Write Clusters
+            read:cluster-access: Read Cluster Access
+            write:cluster-access: Write Cluster Access
+            read:activity-history-cluster: Read Cluster Activity History
+            read:activity-history-cluster-access: Read Cluster Access Activity History
+            read:summary-cluster: Read Cluster Summary
+            read:clusters-comments: Read Cluster Comments
+            write:clusters-comments: Write Cluster Comments
+            read:clusters-access-comments: Read Cluster Access Comments
+            write:clusters-access-comments: Write Cluster Access Comments
+    Roles:
+      type: apiKey
+      in: header
+      name: X-JWT-Token
+  parameters:
+    Id:
+      name: "id"
+      in: "path"
+      description: "ID of the Resource"
+      required: true
+      schema:
+        type: integer
+        format: int64
+  schemas:
+    EngagementType:
+      type: string
+      minLength: 1
+      description: "Type of customer engagement"
+      enum:
+        - External End Customer
+        - External Facing Platform
+        - Internal
+
+    ClusterNextActionBy:
+      type: string
+      minLength: 1
+      description: "The next role responsible for taking action on the cluster"
+      enum:
+        - Resource Governors
+        - Operators
+        - Cloud Ops
+        - N/A
+
+    ClusterType:
+      type: string
+      minLength: 1
+      description: "Cluster Type"
+      enum:
+        - Prod
+        - Non-Prod
+
+    ClusterAccessStatus:
+      type: string
+      minLength: 1
+      enum:
+        - Onboarding Not Ready
+        - Pre-Onboarding
+        - Onboarding
+        - Onboarded
+        - Deprecating Planned
+        - Deprecated
+      description: "Status of the customer entitlement cluster"
+
+    ClusterAccessNextActionBy:
+      type: string
+      minLength: 1
+      enum:
+        - Resource Governors
+        - Customer Success
+        - TAM
+        - N/A
+      description: "The next role responsible for taking action on the cluster"
+
+    ClusterStatus:
+      type: string
+      minLength: 1
+      description: "Current status of cluster lifecycle"
+      enum:
+        - "In Progress"
+        - "Active"
+        - "Decommissioning"
+        - "Decommissioned"
+        - "Cluster Build In Progress"
+        - "CSP Provisioning"
+        - "Future Earmarked"
+        - Scale Up CSP Provisioning
+        - Scale Up Operator
+        - Scale Down Operator
+        - Scale Down CSP Provisioning
+    IdObject:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: "ID of the Resource"
+      required:
+        - id
+    OperatorClusterSpec:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          nullable: true
+          description: "Name of the cluster"
+        cluster_activated_date:
+          type: string
+          minLength: 1
+          format: date-time
+          nullable: true
+          description: "Timestamp when the cluster was activated (Format: yyyy-MM-ddThh:mm:ss.SSSZ)"
+        cluster_activation_eta:
+          type: string
+          minLength: 1
+          format: date-time
+          nullable: true
+          description: "Estimated time of cluster activation (Format: yyyy-MM-ddThh:mm:ss.SSSZ)"
+        cluster_build_ticket:
+          type: string
+          minLength: 1
+          nullable: true
+          description: "Cluster build ticket"
+        scaling_ticket:
+          type: string
+          minLength: 1
+          description: "Scaling Jira ticket"
+          nullable: true
+        cluster_capacity:
+          type: integer
+          nullable: true
+          description: "Capacity of the cluster"
+        target_capacity:
+          type: integer
+          nullable: true
+          description: "Scaling Capacity of the cluster"
+        cluster_pic:
+          type: string
+          minLength: 1
+          nullable: true
+          description: "PIC assigned to cluster"
+        cluster_removed_date:
+          type: string
+          minLength: 1
+          format: date-time
+          nullable: true
+          description: "Timestamp when cluster was removed (Format: yyyy-MM-ddThh:mm:ss.SSSZ)"
+        cluster_removal_date:
+          type: string
+          minLength: 1
+          format: date-time
+          nullable: true
+          description: "Timestamp by which the cluster decommission is needed (Format: yyyy-MM-ddThh:mm:ss.SSSZ)"
+        scaling_needed_by:
+          type: string
+          minLength: 1
+          format: date-time
+          nullable: true
+          description: "Timestamp by which the cluster scaling is needed (Format: yyyy-MM-ddThh:mm:ss.SSSZ)"
+        cluster_removal_ticket:
+          type: string
+          minLength: 1
+          nullable: true
+          description: "Cluster removal ticket"
+        cluster_type:
+          allOf:
+            - $ref: "#/components/schemas/ClusterType"
+          nullable: true
+        cr_ids:
+          type: array
+          items:
+            type: string
+          nullable: true
+          description: "Capacity reservation ids"
+        cr_not_needed:
+          type: boolean
+          description: "Is capacity reservation needed ?"
+        non_reporting:
+          type: boolean
+        csp_account:
+          type: string
+          minLength: 1
+          nullable: true
+          description: "CSP Account Id"
+        plan_of_record_document:
+          type: string
+          minLength: 1
+          nullable: true
+          description: "URL to the Plan of Record document"
+        ticket_build_needed:
+          type: boolean
+          description: "Is cluster build ticket needed ?"
+        multi_tenant:
+          type: boolean
+          nullable: true
+          description: "Whether cluster is multi-tenant or not ?"
+        block_assignments:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/BlockAssignment"
+          nullable: true
+          description: "Block assignments associated with the cluster"
+      required:
+        - ticket_build_needed
+        - cr_not_needed
+        - non_reporting
+    CustomerEntitlementClusterSpec:
+      type: object
+      description: "Customer Entitlement object"
+      properties:
+        onboarding_ticket:
+          type: string
+          minLength: 1
+          nullable: true
+        tam_pic_id:
+          type: string
+          minLength: 1
+          nullable: true
+        internal_slack_channel:
+          type: string
+          minLength: 1
+          nullable: true
+        customer_folder:
+          type: string
+          minLength: 1
+          nullable: true
+        actual_start_date:
+          type: string
+          minLength: 1
+          format: date-time
+          nullable: true
+        offboarding_ticket:
+          type: string
+          minLength: 1
+          nullable: true
+        offboarded_date:
+          type: string
+          minLength: 1
+          format: date-time
+          nullable: true
+    GetOperatorCluster:
+      allOf:
+        - $ref: "#/components/schemas/IdObject"
+        - $ref: "#/components/schemas/OperatorClusterSpec"
+        - type: object
+          properties:
+            operator_entitlement_id:
+              type: integer
+              format: int64
+              description: "Unique identifier for the Operator Entitlement"
+            operator_id:
+              type: integer
+              format: int64
+              description: "Operator id of the cluster's Operator Entitlement"
+            resource_provider_id:
+              type: integer
+              format: int64
+              description: "Resource provider id of the cluster's Operator Entitlement"
+            region_id:
+              type: integer
+              format: int64
+              description: "Region id of the cluster's Operator Entitlement"
+            gpu_id:
+              type: integer
+              format: int64
+              description: "GPU id of the cluster's Operator Entitlement"
+            status:
+              $ref: "#/components/schemas/ClusterStatus"
+            next_action_by:
+              $ref: "#/components/schemas/ClusterNextActionBy"
+            engagement_type:
+              type: array
+              items:
+                type: string
+            target_allocatable:
+              type: integer
+              format: int
+            allocatable_gpus:
+              type: integer
+              format: int
+              description: "Cluster capacity × (target_csp_healthy % × target_allocatable %)"
+            csp_healthy:
+              type: integer
+              format: int
+              description: "Average target CSP healthy (0–100) across block/delivery assignments used for allocatable_gpus; 100 when no deliveries apply."
+            phases:
+              type: array
+              items:
+                $ref: "#/components/schemas/GetOperatorClusterPhase"
+              nullable: true
+              description: "List of capacity phases for this cluster"
+            active_transfer:
+              type: object
+              nullable: true
+              properties:
+                transferred_to:
+                  type: array
+                  items:
+                    type: integer
+                    format: int64
+                  nullable: true
+                transferred_from:
+                  type: array
+                  items:
+                    type: integer
+                    format: int64
+                  nullable: true
+          required:
+            - id
+            - name
+            - cluster_activated_date
+            - cluster_activation_eta
+            - cluster_build_ticket
+            - scaling_ticket
+            - cluster_capacity
+            - target_capacity
+            - cluster_pic
+            - cluster_removed_date
+            - cluster_removal_date
+            - scaling_needed_by
+            - cluster_removal_ticket
+            - cluster_type
+            - cr_ids
+            - cr_not_needed
+            - csp_account
+            - plan_of_record_document
+            - ticket_build_needed
+            - status
+            - operator_entitlement_id
+            - operator_id
+            - resource_provider_id
+            - region_id
+            - gpu_id
+            - multi_tenant
+            - next_action_by
+            - engagement_type
+            - target_allocatable
+            - allocatable_gpus
+            - csp_healthy
+    PostOperatorCluster:
+      type: object
+      description: |
+        Cluster create request. The target Operator Entitlement (OE) can be
+        identified in two ways:
+          1. Legacy: pass `operator_entitlement_id`.
+          2. Tuple: pass `operator_id`, `resource_provider_id`, `region_id`,
+             `gpu_id`. The server finds or creates the OE for that tuple.
+        When both are supplied, the tuple must resolve to the same OE or the
+        server returns `400`. When neither is supplied the request is `400`.
+      allOf:
+        - $ref: "#/components/schemas/OperatorClusterSpec"
+        - type: object
+          properties:
+            operator_entitlement_id:
+              type: integer
+              format: int64
+              description: "ID of an existing Operator Entitlement (legacy path)."
+            operator_id:
+              type: integer
+              format: int64
+              description: "Operator id. Required together with the other three tuple fields when `operator_entitlement_id` is omitted."
+            resource_provider_id:
+              type: integer
+              format: int64
+              description: "Resource provider id. Part of the operator tuple."
+            region_id:
+              type: integer
+              format: int64
+              description: "Region id. Part of the operator tuple."
+            gpu_id:
+              type: integer
+              format: int64
+              description: "GPU id. Part of the operator tuple."
+            status:
+              $ref: "#/components/schemas/ClusterStatus"
+            target_allocatable:
+              type: integer
+              format: int
+              nullable: true
+    PutOperatorCluster:
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/OperatorClusterSpec"
+        - type: object
+          properties:
+            status:
+              $ref: "#/components/schemas/ClusterStatus"
+            target_allocatable:
+              type: integer
+              format: int
+          required:
+            - name
+            - cluster_activated_date
+            - cluster_activation_eta
+            - cluster_build_ticket
+            - scaling_ticket
+            - cluster_capacity
+            - target_capacity
+            - cluster_pic
+            - cluster_removed_date
+            - cluster_removal_date
+            - scaling_needed_by
+            - cluster_removal_ticket
+            - cluster_type
+            - cr_ids
+            - cr_not_needed
+            - csp_account
+            - plan_of_record_document
+            - ticket_build_needed
+            - multi_tenant
+            - target_allocatable
+    PostCustomerEntitlementCluster:
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/CustomerEntitlementClusterSpec"
+        - type: object
+          properties:
+            operator_cluster_id:
+              type: integer
+              format: int64
+            customer_entitlement_id:
+              type: integer
+              format: int64
+            capacity:
+              type: integer
+            request_id:
+              type: integer
+              format: int64
+              nullable: true
+          required:
+            - customer_entitlement_id
+            - operator_cluster_id
+            - capacity
+    GetCustomerEntitlementCluster:
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/CustomerEntitlementClusterSpec"
+        - $ref: "#/components/schemas/IdObject"
+        - type: object
+          properties:
+            operator_cluster_id:
+              type: integer
+              format: int64
+            customer_entitlement_id:
+              type: integer
+              format: int64
+            capacity:
+              type: integer
+            status:
+              $ref: "#/components/schemas/ClusterAccessStatus"
+            next_action_by:
+              $ref: "#/components/schemas/ClusterAccessNextActionBy"
+            request_id:
+              type: integer
+              format: int64
+              nullable: true
+          required:
+            - id
+            - operator_cluster_id
+            - customer_entitlement_id
+            - capacity
+            - status
+            - onboarding_ticket
+            - tam_pic_id
+            - internal_slack_channel
+            - customer_folder
+            - actual_start_date
+            - offboarding_ticket
+            - offboarded_date
+            - next_action_by
+            - request_id
+    ListCustomerEntitlementCluster:
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/GetCustomerEntitlementCluster"
+        - type: object
+          properties:
+            operator_id:
+              type: integer
+              format: int64
+            initiative_id:
+              type: integer
+              format: int64
+            customer_id:
+              type: integer
+              format: int64
+            engagement_type:
+              $ref: "#/components/schemas/EngagementType"
+            capacity:
+              type: integer
+            request_id:
+              type: integer
+              format: int64
+              nullable: true
+            gpu_id:
+              type: integer
+              format: int64
+          required:
+            - id
+            - operator_cluster_id
+            - customer_entitlement_id
+            - capacity
+            - status
+            - onboarding_ticket
+            - tam_pic_id
+            - internal_slack_channel
+            - customer_folder
+            - actual_start_date
+            - offboarding_ticket
+            - offboarded_date
+            - next_action_by
+            - operator_id
+            - initiative_id
+            - customer_id
+            - engagement_type
+            - request_id
+            - gpu_id
+    PatchCustomerEntitlementCluster:
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/CustomerEntitlementClusterSpec"
+        - type: object
+          properties:
+            operator_cluster_id:
+              type: integer
+              format: int64
+            status:
+              $ref: "#/components/schemas/ClusterAccessStatus"
+            capacity:
+              type: integer
+            request_id:
+              type: integer
+              format: int64
+              nullable: true
+    CustomerEntitlementInfo:
+      type: object
+      properties:
+        id:
+          description: "Unique identifier for the Customer Entitlement"
+          type: integer
+          format: int64
+        customer_id:
+          type: integer
+          format: int64
+      required:
+        - id
+        - customer_id
+    CustomerEntitlementInfoV2:
+      type: object
+      properties:
+        id:
+          description: "Unique identifier for the Customer Entitlement"
+          type: integer
+          format: int64
+        customer_id:
+          type: integer
+          format: int64
+        engagement_type:
+          $ref: "#/components/schemas/EngagementType"
+      required:
+        - id
+        - customer_id
+        - engagement_type
+    ClusterAccessInfo:
+      type: object
+      properties:
+        id:
+          description: "Unique identifier for the Cluster Access"
+          type: integer
+          format: int64
+        status:
+          description: "Status of the Cluster Access"
+          type: string
+        capacity:
+          type: integer
+          nullable: true
+        customer_entitlement:
+          $ref: "#/components/schemas/CustomerEntitlementInfoV2"
+      required:
+        - id
+        - status
+        - customer_entitlement
+        - capacity
+    GetAllOperatorCluster:
+      allOf:
+        - $ref: "#/components/schemas/GetOperatorCluster"
+        - type: object
+          properties:
+            customer_entitlements:
+              type: array
+              description: "List of Customer Entitlements accessing the cluster"
+              items:
+                $ref: "#/components/schemas/CustomerEntitlementInfo"
+              minItems: 1
+              nullable: true
+            operator_id:
+              type: integer
+              format: int64
+          required:
+            - id
+            - name
+            - cluster_activated_date
+            - cluster_activation_eta
+            - cluster_build_ticket
+            - scaling_ticket
+            - cluster_capacity
+            - target_capacity
+            - cluster_pic
+            - cluster_removed_date
+            - cluster_removal_date
+            - scaling_needed_by
+            - cluster_removal_ticket
+            - cluster_type
+            - cr_ids
+            - cr_not_needed
+            - csp_account
+            - plan_of_record_document
+            - ticket_build_needed
+            - status
+            - operator_entitlement_id
+            - multi_tenant
+            - next_action_by
+            - customer_entitlements
+            - operator_id
+            - engagement_type
+    GetAllOperatorClusterV2:
+      allOf:
+        - $ref: "#/components/schemas/IdObject"
+        - $ref: "#/components/schemas/OperatorClusterSpec"
+        - type: object
+          properties:
+            operator_entitlement_id:
+              type: integer
+              format: int64
+              description: "Unique identifier for the Operator Entitlement"
+            status:
+              $ref: "#/components/schemas/ClusterStatus"
+            next_action_by:
+              $ref: "#/components/schemas/ClusterNextActionBy"
+            cluster_accesses:
+              type: array
+              description: "List of Cluster Accesses for the cluster"
+              items:
+                $ref: "#/components/schemas/ClusterAccessInfo"
+              nullable: true
+            operator_id:
+              type: integer
+              format: int64
+              description: "Operator id of the cluster's Operator Entitlement"
+            resource_provider_id:
+              type: integer
+              format: int64
+              description: "Resource provider id of the cluster's Operator Entitlement"
+            region_id:
+              type: integer
+              format: int64
+              description: "Region id of the cluster's Operator Entitlement"
+            gpu_id:
+              type: integer
+              format: int64
+              description: "GPU id of the cluster's Operator Entitlement"
+            phases:
+              type: array
+              items:
+                $ref: "#/components/schemas/GetOperatorClusterPhase"
+              nullable: true
+              description: "List of capacity phases for this cluster"
+            target_allocatable:
+              type: integer
+              format: int
+            allocatable_gpus:
+              type: integer
+              format: int
+            csp_healthy:
+              type: integer
+              format: int
+              description: "Average target CSP healthy (0–100) across block/delivery assignments used for allocatable_gpus; 100 when no deliveries apply."
+          required:
+            - id
+            - name
+            - cluster_activated_date
+            - cluster_activation_eta
+            - cluster_build_ticket
+            - cluster_capacity
+            - target_capacity
+            - cluster_pic
+            - cluster_removed_date
+            - cluster_removal_date
+            - cluster_removal_ticket
+            - cluster_type
+            - cr_ids
+            - cr_not_needed
+            - csp_account
+            - plan_of_record_document
+            - ticket_build_needed
+            - status
+            - operator_entitlement_id
+            - multi_tenant
+            - next_action_by
+            - cluster_accesses
+            - operator_id
+            - resource_provider_id
+            - region_id
+            - gpu_id
+            - target_allocatable
+            - allocatable_gpus
+            - csp_healthy
+    IsFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [is]
+          description: "Indicates an exact match filter type"
+        field:
+          type: string
+          minLength: 1
+          description: "The field name to apply the filter on"
+        value:
+          oneOf:
+            - type: array
+              items:
+                type: number
+              minItems: 1
+            - type: array
+              items:
+                type: string
+              minItems: 1
+      required:
+        - type
+        - field
+        - value
+      description: "A filter that checks if a field exactly matches any of the specified values"
+    IsNotFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [isNot]
+          description: "Indicates a negative match filter type"
+        field:
+          type: string
+          minLength: 1
+          description: "The field name to apply the filter on"
+        value:
+          oneOf:
+            - type: array
+              items:
+                type: number
+              minItems: 1
+              description: "Array of numeric values to exclude"
+            - type: array
+              items:
+                type: string
+              minItems: 1
+              description: "Array of string values to exclude"
+      required:
+        - type
+        - field
+        - value
+      description: "A filter that checks if a field does not match any of the specified values"
+    IsBeforeFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [isBefore]
+        field:
+          type: string
+          minLength: 1
+          description: The field to filter on
+        value:
+          type: string
+          minLength: 1
+          format: date
+      required:
+        - type
+        - field
+        - value
+      description: A filter that checks if a Date is Before than the specified value.
+    IsAfterFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [isAfter]
+        field:
+          type: string
+          minLength: 1
+          description: The field to filter on
+        value:
+          type: string
+          minLength: 1
+          format: date
+      required:
+        - type
+        - field
+        - value
+      description: A filter that checks if a Date is After than the specified value.
+    GreaterThanFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [greaterThan]
+        field:
+          type: string
+          minLength: 1
+          description: The field to filter on
+        value:
+          type: integer
+      required:
+        - type
+        - field
+        - value
+      description: A filter that checks if a Number is greater than the specified value.
+    LessThanFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [lessThan]
+        field:
+          type: string
+          minLength: 1
+          description: The field to filter on
+        value:
+          type: integer
+      required:
+        - type
+        - field
+        - value
+      description: A filter that checks if a Number is less than than the specified value.
+    IsNullFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [isNull]
+        field:
+          type: string
+          minLength: 1
+          description: The field to filter on
+      required:
+        - type
+        - field
+      description: A filter that checks if field is null.
+    IsNotNullFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [isNotNull]
+        field:
+          type: string
+          minLength: 1
+          description: The field to filter on
+      required:
+        - type
+        - field
+      description: A filter that checks if field is not null.
+    IncludesFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [includes]
+        field:
+          type: string
+          minLength: 1
+          description: The field to filter on
+        value:
+          type: string
+          minLength: 1
+      required:
+        - type
+        - field
+        - value
+      description: A filter that checks if an substring is present in the specified value.
+    DoesNotIncludesFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [doesNotIncludes]
+        field:
+          type: string
+          minLength: 1
+          description: The field to filter on
+        value:
+          type: string
+          minLength: 1
+      required:
+        - type
+        - field
+        - value
+      description: A filter that checks if an substring is not present in the specified values.
+    ClusterFilter:
+      type: array
+      items:
+        $ref: "#/components/schemas/Filter"
+    Filter:
+      type: object
+      description: "A filter definition that can be one of several sub-types for filtering cluster access and cluster access object"
+      properties:
+        field:
+          type: string
+          minLength: 1
+          enum:
+            [
+              request_id,
+              capacity,
+              initiative_id,
+              customer_entitlement_id,
+              customer_id,
+              cluster_removed_date,
+              operator_entitlement_id,
+              cluster_activated_date,
+              cluster_activation_eta,
+              cluster_pic,
+              operator_cluster_name,
+              cluster_capacity,
+              target_capacity,
+              cluster_type,
+              csp_account,
+              status,
+              offboarding_ticket,
+              customer_folder,
+              internal_slack_channel,
+              onboarding_ticket,
+              offboarded_date,
+              tam_pic_id,
+              id,
+              name,
+              actual_start_date,
+              operator_cluster_id,
+              operator_id,
+              next_action_by,
+              non_reporting,
+              resource_provider_id,
+              gpu_id,
+              engagement_type,
+              resource_provider_region_id,
+              cluster_access_status,
+              cluster_status,
+              active_transfer,
+              plan_of_record_document,
+              delivery_id,
+            ]
+      oneOf:
+        - $ref: "#/components/schemas/IsFilter"
+        - $ref: "#/components/schemas/IsNotFilter"
+        - $ref: "#/components/schemas/IsBeforeFilter"
+        - $ref: "#/components/schemas/IsAfterFilter"
+        - $ref: "#/components/schemas/IncludesFilter"
+        - $ref: "#/components/schemas/DoesNotIncludesFilter"
+        - $ref: "#/components/schemas/GreaterThanFilter"
+        - $ref: "#/components/schemas/LessThanFilter"
+        - $ref: "#/components/schemas/IsNullFilter"
+        - $ref: "#/components/schemas/IsNotNullFilter"
+    ClusterSummaryFilter:
+      type: array
+      items:
+        type: object
+        description: "A filter definition that can be one of several sub-types for filtering cluster access and cluster access object"
+        properties:
+          field:
+            type: string
+            minLength: 1
+            enum:
+              [
+                external_designated,
+                multi_tenant,
+                spot,
+                revenue_generating,
+                donation,
+                cluster_access_status,
+                cluster_status,
+                initiative_id,
+                customer_id,
+                operator_id,
+                gpu_id,
+                resource_provider_id,
+                engagement_type,
+                resource_provider_region_id,
+              ]
+        oneOf:
+          - $ref: "#/components/schemas/IsFilter"
+          - $ref: "#/components/schemas/IsNotFilter"
+          - $ref: "#/components/schemas/IsBeforeFilter"
+          - $ref: "#/components/schemas/IsAfterFilter"
+          - $ref: "#/components/schemas/IsNullFilter"
+          - $ref: "#/components/schemas/IsNotNullFilter"
+    Sort:
+      type: object
+      description: A sort object specifies the field to sort by and the sorting order.
+      properties:
+        field:
+          type: string
+          minLength: 1
+          description: The field to sort by
+          default: "id"
+          enum:
+            [
+              region,
+              resource_provider,
+              gpu,
+              engagement_type,
+              customer,
+              capacity,
+              id,
+              name,
+              operator_entitlement_id,
+              status,
+              next_action_by,
+              cluster_type,
+              cluster_build_ticket,
+              csp_account,
+              cluster_activation_eta,
+              cluster_capacity,
+              target_capacity,
+              cluster_activated_date,
+              cluster_removal_ticket,
+              cluster_removed_date,
+              multi_tenant,
+              operator,
+              operator_cluster_id,
+              customer_entitlement_id,
+              tam_pic_id,
+              customer_folder,
+              offboarded_date,
+              actual_start_date,
+              onboarding_ticket,
+              offboarding_ticket,
+              internal_slack_channel,
+              initiative,
+              cluster_name,
+              request_id,
+              plan_of_record_document,
+            ]
+        order:
+          type: string
+          minLength: 1
+          description: sorting order
+          enum:
+            - DESC
+            - ASC
+          default: DESC
+      required:
+        - order
+        - field
+    PaginationInfo:
+      type: object
+      description: "Information about pagination for list responses"
+      properties:
+        pageSize:
+          type: integer
+          description: "Number of items per page"
+        totalCountApprox:
+          type: integer
+          description: "Approximate total count of items"
+        pageTokens:
+          type: array
+          items:
+            type: string
+          description: "Tokens for accessing different pages of results"
+    ErrorResponse:
+      type: object
+      properties:
+        errorCode:
+          type: string
+        message:
+          type: string
+    WarningsResponse:
+      type: object
+      properties:
+        warnings:
+          type: array
+          items:
+            type: string
+          description: "List of pending requirements in status workflow"
+      required:
+        - warnings
+    BlockAssignment:
+      type: object
+      properties:
+        delivery_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: "ID of the delivery"
+        block_id:
+          type: integer
+          format: int64
+          description: "ID of the block"
+        gpu_count:
+          type: integer
+          minimum: 0
+          description: "Number of GPUs assigned to this block"
+      required:
+        - delivery_id
+        - block_id
+        - gpu_count
+    OperatorClusterPhaseSpec:
+      type: object
+      description: "Operator Cluster Phase specification"
+      properties:
+        date:
+          type: string
+          format: date-time
+          description: "Date of the phase"
+        capacity:
+          type: integer
+          description: "Capacity change for this phase (can be positive or negative)"
+        delivery_assignments:
+          type: array
+          nullable: true
+          description: "Supply delivery assignments for this phase"
+          items:
+            $ref: "#/components/schemas/PhaseDeliveryAssignment"
+      required:
+        - date
+        - capacity
+    PhaseDeliveryAssignment:
+      type: object
+      description: "Delivery capacity contribution in a phase"
+      properties:
+        delivery_id:
+          type: integer
+          format: int64
+          description: "Delivery ID"
+        capacity:
+          type: integer
+          description: "Capacity contribution from the delivery"
+      required:
+        - delivery_id
+        - capacity
+    UpsertOperatorClusterPhase:
+      type: object
+      description: "Operator Cluster Phase for upsert operation"
+      properties:
+        id:
+          type: integer
+          format: int64
+          nullable: true
+          description: "ID of the phase (null/omitted for new phases, required for updates)"
+        date:
+          type: string
+          format: date-time
+          description: "Date of the phase"
+        capacity:
+          type: integer
+          description: "Capacity change for this phase (can be positive or negative)"
+        delivery_assignments:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/PhaseDeliveryAssignment"
+      required:
+        - date
+        - capacity
+    GetOperatorClusterPhase:
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/IdObject"
+        - $ref: "#/components/schemas/OperatorClusterPhaseSpec"
+    AuditInfo:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        action:
+          type: string
+          enum: [ADDED, UPDATED, DELETED]
+        message:
+          type: string
+          format: json
+        timestamp:
+          type: string
+          format: date-time
+        entityType:
+          type: string
+        entityId:
+          type: integer
+          format: int64
+        userId:
+          type: string
+        userName:
+          type: string
+      required:
+        - id
+        - action
+        - message
+        - timestamp
+        - entityType
+        - entityId
+        - userId
+        - userName
+    ClusterAccessSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        customer_entitlement_id:
+          type: integer
+          format: int64
+        customer_id:
+          type: integer
+          format: int64
+        initiative_id:
+          type: integer
+          format: int64
+        engagement_type:
+          type: string
+        capacity:
+          type: integer
+          nullable: true
+        status:
+          -$ref: "#/components/schemas/ClusterAccessStatus"
+      required:
+        - id
+        - customer_entitlement_id
+        - customer_id
+        - initiative_id
+        - engagement_type
+        - capacity
+        - status
+    ClusterSummary:
+      type: object
+      description: "Cluster Summary"
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          nullable: true
+        cluster_capacity:
+          type: integer
+          nullable: true
+        total_ca_capacity:
+          type: integer
+          description: "Total cluster access capacity across all initiatives."
+        operator_entitlement_id:
+          type: integer
+          format: int64
+        operator_id:
+          type: integer
+          format: int64
+        resource_provider_id:
+          type: integer
+          format: int64
+        resource_provider_region_id:
+          type: integer
+          format: int64
+        gpu_id:
+          type: integer
+          format: int64
+        status:
+          $ref: "#/components/schemas/ClusterStatus"
+        block_assignments:
+          type: "array"
+          items:
+            type: object
+            properties:
+              block_id:
+                type: integer
+                format: int64
+                description: "ID of the block"
+              gpu_count:
+                type: integer
+                minimum: 0
+                description: "Number of GPUs assigned to this block"
+            required:
+              - block_id
+              - gpu_count
+          nullable: true
+          description: "Block assignments associated with the cluster"
+        cluster_accesses:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClusterAccessSummary"
+          nullable: true
+      required:
+        - id
+        - name
+        - cluster_capacity
+        - operator_entitlement_id
+        - operator_id
+        - resource_provider_id
+        - resource_provider_region_id
+        - gpu_id
+        - status
+        - cluster_accesses
+        - block_assignments
+        - total_ca_capacity
+    Comment:
+      type: object
+      properties:
+        comment:
+          type: string
+          minLength: 1
+        extra_tags:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            minLength: 1
+          nullable: true
+      required:
+        - comment
+    CommentResponse:
+      allOf:
+        - $ref: "#/components/schemas/Comment"
+        - type: "object"
+          properties:
+            id:
+              type: integer
+              format: int64
+            created_at:
+              type: string
+              format: date-time
+            created_by_id:
+              type: string
+            updated_at:
+              type: string
+              format: date-time
+          required:
+            - comment
+            - id
+            - created_at
+            - created_by_id
+            - updated_at
+            - extra_tags
+  requestBodies:
+    CreateOperatorCluster:
+      description: "Create Operator Cluster"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/PostOperatorCluster"
+      required: true
+    UpdateOperatorCluster:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/PutOperatorCluster"
+      required: true
+    CreateCustomerEntitlementCluster:
+      description: "Create Cluster Access"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/PostCustomerEntitlementCluster"
+      required: true
+    UpdateCustomerEntitlementCluster:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/PatchCustomerEntitlementCluster"
+      required: true
+    CreateComment:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Comment"
+      required: true
+    UpdateComment:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Comment"
+      required: true
+    UpsertOperatorClusterPhases:
+      description: "Upsert Operator Cluster Phases - replace all phases with the provided array"
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/UpsertOperatorClusterPhase"
+      required: true
+  responses:
+    OperatorClusterResponse:
+      description: "Clusters"
+      content:
+        application/json:
+          schema:
+            type: object
+            $ref: "#/components/schemas/GetOperatorCluster"
+    OperatorClusterListResponse:
+      description: "Clusters"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GetOperatorCluster"
+    OperatorClusterPhaseResponse:
+      description: "Cluster Phase"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/GetOperatorClusterPhase"
+    OperatorClusterPhaseListResponse:
+      description: "List of Cluster Phases"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GetOperatorClusterPhase"
+    GetAllOperatorClusterResponse:
+      description: "Clusters"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GetAllOperatorCluster"
+              paginationInfo:
+                $ref: "#/components/schemas/PaginationInfo"
+    GetAllOperatorClusterResponseV2:
+      description: "Clusters (v2)"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GetAllOperatorClusterV2"
+              paginationInfo:
+                $ref: "#/components/schemas/PaginationInfo"
+    ErrorResponse:
+      description: "Error Response"
+      content:
+        application/json:
+          schema:
+            type: object
+            $ref: "#/components/schemas/ErrorResponse"
+    ClusterSummaryResponse:
+      description: "Cluster Summary"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ClusterSummary"
+    GetAllCustomerClusterAccessListResponse:
+      description: "Cluster Access"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ListCustomerEntitlementCluster"
+              paginationInfo:
+                $ref: "#/components/schemas/PaginationInfo"
+    CommentList:
+      description: "Comments List"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              comments:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/CommentResponse"

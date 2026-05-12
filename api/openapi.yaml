@@ -33,6 +33,9 @@ info:
   license:
     name: MIT
     url: https://opensource.org/licenses/MIT
+security:
+  - Scopes: []
+  - Roles: []
 
 servers:
   - url: http://localhost:8080/api/v1
@@ -64,6 +67,22 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: JWT token obtained from `/auth/login` or `/auth/register`.
+    Scopes:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: /api/v1/auth/token
+          scopes:
+            read:all: "Read access"
+            write:all: "Write access"
+    Roles:
+      type: apiKey
+      in: header
+      name: X-User-Role
+      description: |
+        RBAC role documentation.
+        Allowed values: `ADMIN`, `CUSTOMER`, `SELLER`.
+
 
   # Schemas (references to domain files)
   schemas:

@@ -21,7 +21,7 @@ func NewCartHandler(svc service.CartService, logger *zap.Logger) *CartHandler {
 }
 
 func (h *CartHandler) RegisterRoutes(rg *gin.RouterGroup) {
-	cart := rg.Group("/cart", middleware.AuthRequired())
+	cart := rg.Group("/cart", middleware.AuthRequired(), middleware.RoleRequired("CUSTOMER"))
 	{
 		cart.GET("", h.GetCart)
 		cart.POST("/items", h.AddItem)

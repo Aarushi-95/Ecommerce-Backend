@@ -3,90 +3,51 @@ info:
   title: "Auth API"
   version: "1.0.0"
   description: "Authentication & token management"
+security:
+  - Scopes: []
+  - Roles: []
 servers:
   - url: http://localhost:8080/api/v1
-paths:
-  /auth/register:
-    post:
-      tags:
-        - Auth
-      summary: "Register a new user"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RegisterRequest"
-      responses:
-        "201":
-          description: "Created"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
-  /auth/login:
-    post:
-      tags:
-        - Auth
-      summary: "Authenticate user and get tokens"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/LoginRequest"
-      responses:
-        "200":
-          description: "OK"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
-  /auth/refresh:
-    post:
-      tags:
-        - Auth
-      summary: "Refresh access token"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RefreshRequest"
-      responses:
-        "200":
-          description: "OK"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
 
 components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from /auth/login or /auth/register.
+    Scopes:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: /api/v1/auth/token
+          scopes:
+            read:all: "Read access"
+            write:all: "Write access"
+    Roles:
+      type: apiKey
+      in: header
+      name: X-User-Role
+      description: "RBAC role documentation. Allowed values: ADMIN, CUSTOMER, SELLER."
   schemas:
     Envelope:
       type: object
       properties:
-        success:
-          type: boolean
-        data:
-          type: object
-        error:
-          $ref: "#/components/schemas/ErrorBody"
-        meta:
-          type: object
+        success: { type: boolean }
+        data: { type: object }
+        error: { $ref: "#/components/schemas/ErrorBody" }
+        meta: { type: object }
     ErrorBody:
       type: object
       properties:
-        code:
-          type: integer
-        message:
-          type: string
+        code: { type: integer }
+        message: { type: string }
     RegisterRequest:
       type: object
       required: [first_name, last_name, email, password]
       properties:
-        first_name: { type: string }
-        last_name: { type: string }
+        first_name: { type: string, minLength: 1 }
+        last_name: { type: string, minLength: 1 }
         email: { type: string, format: email }
         password: { type: string, minLength: 8 }
         phone: { type: string }
@@ -108,3 +69,101 @@ components:
         refresh_token: { type: string }
         token_type: { type: string }
         expires_in: { type: integer }
+  responses:
+    ErrorResponse:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelope"
+
+paths:
+  /auth/register:
+    post:
+      tags:
+        - Auth
+      summary: "Register a new user"
+      description: "Create a new user account. No authentication required."
+      security:
+        - Scopes: []
+        - Roles: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: "User registered successfully"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/login:
+    post:
+      tags:
+        - Auth
+      summary: "Authenticate user and get tokens"
+      description: "Login with email and password."
+      security:
+        - Scopes: []
+        - Roles: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: "Login successful"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+  /auth/refresh:
+    post:
+      tags:
+        - Auth
+      summary: "Refresh access token"
+      description: "Exchange a refresh token for a new access token."
+      security:
+        - Scopes: []
+        - Roles: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "200":
+          description: "Token refreshed successfully"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"

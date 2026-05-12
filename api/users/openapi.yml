@@ -2,126 +2,12 @@ openapi: "3.0.3"
 info:
   title: "Users API"
   version: "1.0.0"
-  description: "User profiles & role management"
+  description: "User profile management and role administration."
+security:
+  - Scopes: []
+  - Roles: []
 servers:
   - url: http://localhost:8080/api/v1
-paths:
-  /users:
-    get:
-      tags: [Users]
-      summary: List all users
-      security:
-        - BearerAuth: []
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Envelope'
-  /users/me:
-    get:
-      tags: [Users]
-      summary: Get current user profile
-      security:
-        - BearerAuth: []
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Envelope'
-  /users/{id}:
-    get:
-      tags: [Users]
-      summary: Get user by ID
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      security:
-        - BearerAuth: []
-      responses:
-        '200':
-          description: OK
-    put:
-      tags: [Users]
-      summary: Update user
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      security:
-        - BearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateUserRequest'
-      responses:
-        '200':
-          description: OK
-    delete:
-      tags: [Users]
-      summary: Delete user
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      security:
-        - BearerAuth: []
-      responses:
-        '204':
-          description: No Content
-  /users/{id}/role:
-    patch:
-      tags: [Users]
-      summary: Update user role
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      security:
-        - BearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateUserRoleRequest'
-      responses:
-        '200':
-          description: OK
-  /users/{id}/password:
-    put:
-      tags: [Users]
-      summary: Change password
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      security:
-        - BearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [old_password, new_password]
-              properties:
-                old_password: { type: string }
-                new_password: { type: string }
-      responses:
-        '200':
-          description: OK
 
 components:
   securitySchemes:
@@ -129,13 +15,28 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: JWT token obtained from /auth/login or /auth/register.
+    Scopes:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: /api/v1/auth/token
+          scopes:
+            read:all: "Read access"
+            write:all: "Write access"
+    Roles:
+      type: apiKey
+      in: header
+      name: X-User-Role
+      description: "RBAC role documentation. Allowed values: ADMIN, CUSTOMER, SELLER."
   schemas:
     Envelope:
       type: object
       properties:
         success: { type: boolean }
         data: { type: object }
-        error: { $ref: '#/components/schemas/ErrorBody' }
+        error: { $ref: "#/components/schemas/ErrorBody" }
+        meta: { type: object }
     ErrorBody:
       type: object
       properties:
@@ -152,7 +53,15 @@ components:
       type: object
       required: [role]
       properties:
-        role: { type: string, enum: [ADMIN, CUSTOMER, SELLER] }
+        role:
+          type: string
+          enum: [ADMIN, CUSTOMER, SELLER]
+    ChangePasswordRequest:
+      type: object
+      required: [old_password, new_password]
+      properties:
+        old_password: { type: string }
+        new_password: { type: string, minLength: 8 }
     UserResponse:
       type: object
       properties:
@@ -160,6 +69,276 @@ components:
         first_name: { type: string }
         last_name: { type: string }
         email: { type: string }
-        role: { type: string }
+        role:
+          type: string
+          enum: [ADMIN, CUSTOMER, SELLER]
         is_active: { type: boolean }
         created_at: { type: string, format: date-time }
+  responses:
+    ErrorResponse:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelope"
+
+paths:
+  /users:
+    get:
+      tags: [Users]
+      summary: "List all users"
+      description: "Returns a paginated list of all users. ADMIN only."
+      security:
+        - Scopes: ["read:all"]
+        - Roles:
+            [
+              "ADMIN",
+            ]
+      parameters:
+        - name: page_size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - name: page_token
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: "Paginated list of users"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+  /users/me:
+    get:
+      tags: [Users]
+      summary: "Get current authenticated user profile"
+      description: "Returns the profile of the currently authenticated user."
+      security:
+        - Scopes: ["read:all"]
+        - Roles:
+            [
+              "ADMIN",
+              "CUSTOMER",
+              "SELLER",
+            ]
+      responses:
+        "200":
+          description: "Current user profile"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+  /users/{id}:
+    get:
+      tags: [Users]
+      summary: "Get user by ID"
+      description: "Retrieve a user profile. ADMIN or self."
+      security:
+        - Scopes: ["read:all"]
+        - Roles:
+            [
+              "ADMIN",
+              "CUSTOMER",
+              "SELLER",
+            ]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: "User profile"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+    put:
+      tags: [Users]
+      summary: "Update user profile"
+      description: "Update profile fields. ADMIN or self."
+      security:
+        - Scopes: ["write:all"]
+        - Roles:
+            [
+              "ADMIN",
+              "CUSTOMER",
+              "SELLER",
+            ]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRequest"
+      responses:
+        "200":
+          description: "User updated successfully"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+    delete:
+      tags: [Users]
+      summary: "Delete user"
+      description: "Soft-delete a user account. ADMIN only."
+      security:
+        - Scopes: ["write:all"]
+        - Roles:
+            [
+              "ADMIN",
+            ]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: "User deleted"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+  /users/{id}/role:
+    patch:
+      tags: [Users]
+      summary: "Update user role"
+      description: "Change user role. ADMIN only."
+      security:
+        - Scopes: ["write:all"]
+        - Roles:
+            [
+              "ADMIN",
+            ]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRoleRequest"
+      responses:
+        "200":
+          description: "Role updated successfully"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+  /users/{id}/password:
+    put:
+      tags: [Users]
+      summary: "Change user password"
+      description: "Change own password. ADMIN or self."
+      security:
+        - Scopes: ["write:all"]
+        - Roles:
+            [
+              "ADMIN",
+              "CUSTOMER",
+              "SELLER",
+            ]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "200":
+          description: "Password changed successfully"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"

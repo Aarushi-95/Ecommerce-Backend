@@ -24,12 +24,15 @@ func NewOrderHandler(svc service.OrderService, logger *zap.Logger) *OrderHandler
 func (h *OrderHandler) RegisterRoutes(rg *gin.RouterGroup) {
 	orders := rg.Group("/orders", middleware.AuthRequired())
 	{
-		orders.POST("", h.CreateOrder)
+		// CUSTOMER only — places orders
+		orders.POST("", middleware.RoleRequired("CUSTOMER"), h.CreateOrder)
+		// All authenticated roles — scoping applied in service layer
 		orders.GET("", h.ListOrders)
 		orders.GET("/:id", h.GetOrder)
-		orders.PUT("/:id/status", middleware.RoleRequired("ADMIN"), h.TransitionStatus)
 		orders.POST("/:id/cancel", h.CancelOrder)
 		orders.GET("/:id/history", h.GetStatusHistory)
+		// ADMIN only — state machine transitions
+		orders.PUT("/:id/status", middleware.RoleRequired("ADMIN"), h.TransitionStatus)
 	}
 }
 

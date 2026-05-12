@@ -2,94 +2,12 @@ openapi: "3.0.3"
 info:
   title: "Categories API"
   version: "1.0.0"
-  description: "Hierarchical category management"
+  description: "Hierarchical product category management."
+security:
+  - Scopes: []
+  - Roles: []
 servers:
   - url: http://localhost:8080/api/v1
-paths:
-  /categories:
-    get:
-      tags: [Categories]
-      summary: List all categories
-      responses:
-        '200':
-          description: OK
-    post:
-      tags: [Categories]
-      summary: Create category
-      security:
-        - BearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateCategoryRequest'
-      responses:
-        '201':
-          description: Created
-  /categories/tree:
-    get:
-      tags: [Categories]
-      summary: Get category tree
-      responses:
-        '200':
-          description: OK
-  /categories/{id}:
-    get:
-      tags: [Categories]
-      summary: Get category by ID
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      responses:
-        '200':
-          description: OK
-    put:
-      tags: [Categories]
-      summary: Update category
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      security:
-        - BearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateCategoryRequest'
-      responses:
-        '200':
-          description: OK
-    delete:
-      tags: [Categories]
-      summary: Delete category
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      security:
-        - BearerAuth: []
-      responses:
-        '204':
-          description: No Content
-  /categories/slug/{slug}:
-    get:
-      tags: [Categories]
-      summary: Get category by slug
-      parameters:
-        - name: slug
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: OK
 
 components:
   securitySchemes:
@@ -97,13 +15,39 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: JWT token obtained from /auth/login or /auth/register.
+    Scopes:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: /api/v1/auth/token
+          scopes:
+            read:all: "Read access"
+            write:all: "Write access"
+    Roles:
+      type: apiKey
+      in: header
+      name: X-User-Role
+      description: "RBAC role documentation. Allowed values: ADMIN, CUSTOMER, SELLER."
   schemas:
+    Envelope:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: { type: object }
+        error: { $ref: "#/components/schemas/ErrorBody" }
+        meta: { type: object }
+    ErrorBody:
+      type: object
+      properties:
+        code: { type: integer }
+        message: { type: string }
     CreateCategoryRequest:
       type: object
       required: [name, slug]
       properties:
-        name: { type: string }
-        slug: { type: string }
+        name: { type: string, minLength: 1 }
+        slug: { type: string, minLength: 1 }
         description: { type: string }
         image_url: { type: string }
         parent_id: { type: integer, nullable: true }
@@ -116,3 +60,215 @@ components:
         image_url: { type: string }
         is_active: { type: boolean }
         sort_order: { type: integer }
+  responses:
+    ErrorResponse:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelope"
+
+paths:
+  /categories:
+    get:
+      tags: [Categories]
+      summary: "List all categories"
+      description: "Returns a paginated list of active categories. Public endpoint."
+      security:
+        - Scopes: ["read:all"]
+        - Roles: []
+      parameters:
+        - name: page_size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - name: page_token
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: "Paginated list of categories"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+    post:
+      tags: [Categories]
+      summary: "Create a new category"
+      description: "Create a product category. ADMIN only."
+      security:
+        - Scopes: ["write:all"]
+        - Roles:
+            [
+              "ADMIN",
+            ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCategoryRequest"
+      responses:
+        "201":
+          description: "Category created successfully"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+  /categories/tree:
+    get:
+      tags: [Categories]
+      summary: "Get full category tree"
+      description: "Returns all categories structured as a nested tree. Public endpoint."
+      security:
+        - Scopes: ["read:all"]
+        - Roles: []
+      responses:
+        "200":
+          description: "Category tree"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+  /categories/{id}:
+    get:
+      tags: [Categories]
+      summary: "Get category by ID"
+      description: "Retrieve a single category by its ID. Public endpoint."
+      security:
+        - Scopes: ["read:all"]
+        - Roles: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: "Category found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+    put:
+      tags: [Categories]
+      summary: "Update category"
+      description: "Update a product category. ADMIN only."
+      security:
+        - Scopes: ["write:all"]
+        - Roles:
+            [
+              "ADMIN",
+            ]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCategoryRequest"
+      responses:
+        "200":
+          description: "Category updated successfully"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+    delete:
+      tags: [Categories]
+      summary: "Delete category"
+      description: "Soft-delete a category. ADMIN only."
+      security:
+        - Scopes: ["write:all"]
+        - Roles:
+            [
+              "ADMIN",
+            ]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: "Category deleted"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+  /categories/slug/{slug}:
+    get:
+      tags: [Categories]
+      summary: "Get category by slug"
+      description: "Retrieve a single category by its slug. Public endpoint."
+      security:
+        - Scopes: ["read:all"]
+        - Roles: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: "Category found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"

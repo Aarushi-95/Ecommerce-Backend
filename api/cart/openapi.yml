@@ -2,75 +2,12 @@ openapi: "3.0.3"
 info:
   title: "Cart API"
   version: "1.0.0"
-  description: "Shopping cart management"
+  description: "Per-user shopping cart management."
+security:
+  - Scopes: []
+  - Roles: []
 servers:
   - url: http://localhost:8080/api/v1
-paths:
-  /cart:
-    get:
-      tags: [Cart]
-      summary: Get current user cart
-      security:
-        - BearerAuth: []
-      responses:
-        '200':
-          description: OK
-    delete:
-      tags: [Cart]
-      summary: Clear cart
-      security:
-        - BearerAuth: []
-      responses:
-        '204':
-          description: No Content
-  /cart/items:
-    post:
-      tags: [Cart]
-      summary: Add item to cart
-      security:
-        - BearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AddToCartRequest'
-      responses:
-        '200':
-          description: OK
-  /cart/items/{productId}:
-    put:
-      tags: [Cart]
-      summary: Update cart item
-      parameters:
-        - name: productId
-          in: path
-          required: true
-          schema: { type: integer }
-      security:
-        - BearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateCartItemRequest'
-      responses:
-        '200':
-          description: OK
-    delete:
-      tags: [Cart]
-      summary: Remove item from cart
-      parameters:
-        - name: productId
-          in: path
-          required: true
-          schema: { type: integer }
-      security:
-        - BearerAuth: []
-      responses:
-        '200':
-          description: OK
 
 components:
   securitySchemes:
@@ -78,15 +15,217 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: JWT token obtained from /auth/login or /auth/register.
+    Scopes:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: /api/v1/auth/token
+          scopes:
+            read:all: "Read access"
+            write:all: "Write access"
+    Roles:
+      type: apiKey
+      in: header
+      name: X-User-Role
+      description: "RBAC role documentation. Allowed values: ADMIN, CUSTOMER, SELLER."
   schemas:
+    Envelope:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: { type: object }
+        error: { $ref: "#/components/schemas/ErrorBody" }
+        meta: { type: object }
+    ErrorBody:
+      type: object
+      properties:
+        code: { type: integer }
+        message: { type: string }
     AddToCartRequest:
       type: object
       required: [product_id, quantity]
       properties:
         product_id: { type: integer }
-        quantity: { type: integer }
+        quantity: { type: integer, minimum: 1 }
     UpdateCartItemRequest:
       type: object
       required: [quantity]
       properties:
-        quantity: { type: integer }
+        quantity: { type: integer, minimum: 1 }
+  responses:
+    ErrorResponse:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelope"
+
+paths:
+  /cart:
+    get:
+      tags: [Cart]
+      summary: "Get current user's cart"
+      description: "Returns authenticated user's cart. CUSTOMER only."
+      security:
+        - Scopes: ["read:all"]
+        - Roles:
+            [
+              "CUSTOMER",
+            ]
+      responses:
+        "200":
+          description: "Cart retrieved"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+    delete:
+      tags: [Cart]
+      summary: "Clear cart"
+      description: "Remove all items from cart. CUSTOMER only."
+      security:
+        - Scopes: ["write:all"]
+        - Roles:
+            [
+              "CUSTOMER",
+            ]
+      responses:
+        "204":
+          description: "Cart cleared"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+  /cart/items:
+    post:
+      tags: [Cart]
+      summary: "Add item to cart"
+      description: "Add product to cart. CUSTOMER only."
+      security:
+        - Scopes: ["write:all"]
+        - Roles:
+            [
+              "CUSTOMER",
+            ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddToCartRequest"
+      responses:
+        "200":
+          description: "Item added"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+  /cart/items/{productId}:
+    put:
+      tags: [Cart]
+      summary: "Update cart item quantity"
+      description: "Update quantity. CUSTOMER only."
+      security:
+        - Scopes: ["write:all"]
+        - Roles:
+            [
+              "CUSTOMER",
+            ]
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCartItemRequest"
+      responses:
+        "200":
+          description: "Cart updated"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+    delete:
+      tags: [Cart]
+      summary: "Remove item from cart"
+      description: "Remove product. CUSTOMER only."
+      security:
+        - Scopes: ["write:all"]
+        - Roles:
+            [
+              "CUSTOMER",
+            ]
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: "Item removed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"

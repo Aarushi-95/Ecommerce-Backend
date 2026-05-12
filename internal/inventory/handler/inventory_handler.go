@@ -22,13 +22,16 @@ func NewInventoryHandler(svc service.InventoryService, logger *zap.Logger) *Inve
 }
 
 func (h *InventoryHandler) RegisterRoutes(rg *gin.RouterGroup) {
-	inv := rg.Group("/inventory", middleware.AuthRequired(), middleware.RoleRequired("ADMIN", "SELLER"))
+	inv := rg.Group("/inventory", middleware.AuthRequired())
 	{
-		inv.GET("", h.ListInventory)
-		inv.GET("/product/:productId", h.GetByProduct)
-		inv.POST("/set", h.SetStock)
-		inv.POST("/product/:productId/adjust", h.AdjustStock)
-		inv.POST("/reserve", h.ReserveStock)
+		// ADMIN or SELLER only — stock management
+		inv.GET("", middleware.RoleRequired("ADMIN", "SELLER"), h.ListInventory)
+		inv.GET("/product/:productId", middleware.RoleRequired("ADMIN", "SELLER"), h.GetByProduct)
+		inv.POST("/set", middleware.RoleRequired("ADMIN", "SELLER"), h.SetStock)
+		inv.POST("/product/:productId/adjust", middleware.RoleRequired("ADMIN", "SELLER"), h.AdjustStock)
+
+		// ADMIN or CUSTOMER — stock reservation for orders
+		inv.POST("/reserve", middleware.RoleRequired("ADMIN", "CUSTOMER"), h.ReserveStock)
 	}
 }
 

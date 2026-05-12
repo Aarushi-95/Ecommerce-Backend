@@ -2,54 +2,12 @@ openapi: "3.0.3"
 info:
   title: "Payments API"
   version: "1.0.0"
-  description: "Payment processing"
+  description: "Payment processing — initiate, confirm, and query payments."
+security:
+  - Scopes: []
+  - Roles: []
 servers:
   - url: http://localhost:8080/api/v1
-paths:
-  /payments/initiate:
-    post:
-      tags: [Payments]
-      summary: Initiate payment
-      security:
-        - BearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/InitiatePaymentRequest'
-      responses:
-        '201':
-          description: Created
-  /payments/confirm:
-    post:
-      tags: [Payments]
-      summary: Confirm payment
-      security:
-        - BearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ConfirmPaymentRequest'
-      responses:
-        '200':
-          description: OK
-  /payments/{id}:
-    get:
-      tags: [Payments]
-      summary: Get payment by ID
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      security:
-        - BearerAuth: []
-      responses:
-        '200':
-          description: OK
 
 components:
   securitySchemes:
@@ -57,19 +15,163 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: JWT token obtained from /auth/login or /auth/register.
+    Scopes:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: /api/v1/auth/token
+          scopes:
+            read:all: "Read access"
+            write:all: "Write access"
+    Roles:
+      type: apiKey
+      in: header
+      name: X-User-Role
+      description: "RBAC role documentation. Allowed values: ADMIN, CUSTOMER, SELLER."
   schemas:
+    Envelope:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: { type: object }
+        error: { $ref: "#/components/schemas/ErrorBody" }
+        meta: { type: object }
+    ErrorBody:
+      type: object
+      properties:
+        code: { type: integer }
+        message: { type: string }
     InitiatePaymentRequest:
       type: object
       required: [order_id, provider, method]
       properties:
         order_id: { type: integer }
-        provider: { type: string, enum: [stripe, paypal, cod] }
+        provider:
+          type: string
+          enum: [stripe, paypal, cod]
         method: { type: string }
-        currency: { type: string }
+        currency: { type: string, default: "USD" }
     ConfirmPaymentRequest:
       type: object
       required: [provider_ref, status]
       properties:
         provider_ref: { type: string }
-        status: { type: string, enum: [COMPLETED, FAILED] }
+        status:
+          type: string
+          enum: [COMPLETED, FAILED]
         reason: { type: string }
+  responses:
+    ErrorResponse:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelope"
+
+paths:
+  /payments/initiate:
+    post:
+      tags: [Payments]
+      summary: "Initiate a payment"
+      description: "Start payment flow. CUSTOMER only."
+      security:
+        - Scopes: ["write:all"]
+        - Roles:
+            [
+              "CUSTOMER",
+            ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InitiatePaymentRequest"
+      responses:
+        "201":
+          description: "Payment initiated"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+  /payments/confirm:
+    post:
+      tags: [Payments]
+      summary: "Confirm payment"
+      description: "Record payment outcome. ADMIN or CUSTOMER."
+      security:
+        - Scopes: ["write:all"]
+        - Roles:
+            [
+              "ADMIN",
+              "CUSTOMER",
+            ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmPaymentRequest"
+      responses:
+        "200":
+          description: "Payment confirmed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+  /payments/{id}:
+    get:
+      tags: [Payments]
+      summary: "Get payment by ID"
+      description: "Retrieve payment details. ADMIN or owner."
+      security:
+        - Scopes: ["read:all"]
+        - Roles:
+            [
+              "ADMIN",
+              "CUSTOMER",
+            ]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: "Payment found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
