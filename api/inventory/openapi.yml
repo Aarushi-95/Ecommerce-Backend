@@ -1,0 +1,111 @@
+openapi: "3.0.3"
+info:
+  title: "Inventory API"
+  version: "1.0.0"
+  description: "Stock & inventory management"
+servers:
+  - url: http://localhost:8080/api/v1
+paths:
+  /inventory:
+    get:
+      tags: [Inventory]
+      summary: List all inventory
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: OK
+  /inventory/product/{productId}:
+    get:
+      tags: [Inventory]
+      summary: Get inventory by product
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema: { type: integer }
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: OK
+  /inventory/set:
+    post:
+      tags: [Inventory]
+      summary: Set stock
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetStockRequest'
+      responses:
+        '200':
+          description: OK
+  /inventory/product/{productId}/adjust:
+    post:
+      tags: [Inventory]
+      summary: Adjust stock
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema: { type: integer }
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdjustStockRequest'
+      responses:
+        '200':
+          description: OK
+  /inventory/reserve:
+    post:
+      tags: [Inventory]
+      summary: Reserve stock
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReserveStockRequest'
+      responses:
+        '200':
+          description: OK
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    SetStockRequest:
+      type: object
+      required: [product_id, quantity_on_hand]
+      properties:
+        product_id: { type: integer }
+        quantity_on_hand: { type: integer }
+        reorder_point: { type: integer }
+        reorder_quantity: { type: integer }
+    AdjustStockRequest:
+      type: object
+      required: [change, reason]
+      properties:
+        change: { type: integer }
+        reason: { type: string }
+        reference: { type: string }
+    ReserveStockRequest:
+      type: object
+      required: [product_id, quantity]
+      properties:
+        product_id: { type: integer }
+        quantity: { type: integer }
+        reference: { type: string }

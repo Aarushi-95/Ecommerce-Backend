@@ -1,0 +1,145 @@
+openapi: "3.0.3"
+info:
+  title: "Products API"
+  version: "1.0.0"
+  description: "Product catalog management"
+servers:
+  - url: http://localhost:8080/api/v1
+paths:
+  /products:
+    get:
+      tags: [Products]
+      summary: List all products
+      parameters:
+        - name: page_size
+          in: query
+          schema: { type: integer }
+        - name: page_token
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+    post:
+      tags: [Products]
+      summary: Create product
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductRequest'
+      responses:
+        '201':
+          description: Created
+  /products/{id}:
+    get:
+      tags: [Products]
+      summary: Get product by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: OK
+    put:
+      tags: [Products]
+      summary: Update product
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProductRequest'
+      responses:
+        '200':
+          description: OK
+    delete:
+      tags: [Products]
+      summary: Delete product
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: No Content
+  /products/slug/{slug}:
+    get:
+      tags: [Products]
+      summary: Get product by slug
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: { type: object }
+        error: { $ref: '#/components/schemas/ErrorBody' }
+    ErrorBody:
+      type: object
+      properties:
+        code: { type: integer }
+        message: { type: string }
+    CreateProductRequest:
+      type: object
+      required: [name, slug, sku, price, category_id]
+      properties:
+        name: { type: string }
+        slug: { type: string }
+        description: { type: string }
+        sku: { type: string }
+        price: { type: number }
+        compare_price: { type: number }
+        category_id: { type: integer }
+        brand: { type: string }
+        tags: { type: string }
+        image_urls: { type: string }
+        weight: { type: number }
+        is_featured: { type: boolean }
+    UpdateProductRequest:
+      type: object
+      properties:
+        name: { type: string }
+        description: { type: string }
+        price: { type: number }
+        compare_price: { type: number }
+        category_id: { type: integer }
+        brand: { type: string }
+        tags: { type: string }
+        image_urls: { type: string }
+        weight: { type: number }
+        is_active: { type: boolean }
+        is_featured: { type: boolean }

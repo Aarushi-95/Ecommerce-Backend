@@ -1,0 +1,9 @@
+{
+  "name": "iPhone 15 Pro",
+  "slug": "iphone-15-pro",
+  "sku": "IPH15P-BLK-128",
+  "price": 999.99,
+  "category_id": 1,
+  "brand": "Apple",
+  "description": "The latest iPhone with Titanium body."
+}

@@ -1,0 +1,118 @@
+openapi: "3.0.3"
+info:
+  title: "Categories API"
+  version: "1.0.0"
+  description: "Hierarchical category management"
+servers:
+  - url: http://localhost:8080/api/v1
+paths:
+  /categories:
+    get:
+      tags: [Categories]
+      summary: List all categories
+      responses:
+        '200':
+          description: OK
+    post:
+      tags: [Categories]
+      summary: Create category
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCategoryRequest'
+      responses:
+        '201':
+          description: Created
+  /categories/tree:
+    get:
+      tags: [Categories]
+      summary: Get category tree
+      responses:
+        '200':
+          description: OK
+  /categories/{id}:
+    get:
+      tags: [Categories]
+      summary: Get category by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: OK
+    put:
+      tags: [Categories]
+      summary: Update category
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCategoryRequest'
+      responses:
+        '200':
+          description: OK
+    delete:
+      tags: [Categories]
+      summary: Delete category
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: No Content
+  /categories/slug/{slug}:
+    get:
+      tags: [Categories]
+      summary: Get category by slug
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    CreateCategoryRequest:
+      type: object
+      required: [name, slug]
+      properties:
+        name: { type: string }
+        slug: { type: string }
+        description: { type: string }
+        image_url: { type: string }
+        parent_id: { type: integer, nullable: true }
+        sort_order: { type: integer }
+    UpdateCategoryRequest:
+      type: object
+      properties:
+        name: { type: string }
+        description: { type: string }
+        image_url: { type: string }
+        is_active: { type: boolean }
+        sort_order: { type: integer }

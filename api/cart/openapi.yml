@@ -1,0 +1,92 @@
+openapi: "3.0.3"
+info:
+  title: "Cart API"
+  version: "1.0.0"
+  description: "Shopping cart management"
+servers:
+  - url: http://localhost:8080/api/v1
+paths:
+  /cart:
+    get:
+      tags: [Cart]
+      summary: Get current user cart
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: OK
+    delete:
+      tags: [Cart]
+      summary: Clear cart
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: No Content
+  /cart/items:
+    post:
+      tags: [Cart]
+      summary: Add item to cart
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddToCartRequest'
+      responses:
+        '200':
+          description: OK
+  /cart/items/{productId}:
+    put:
+      tags: [Cart]
+      summary: Update cart item
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema: { type: integer }
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCartItemRequest'
+      responses:
+        '200':
+          description: OK
+    delete:
+      tags: [Cart]
+      summary: Remove item from cart
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema: { type: integer }
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: OK
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    AddToCartRequest:
+      type: object
+      required: [product_id, quantity]
+      properties:
+        product_id: { type: integer }
+        quantity: { type: integer }
+    UpdateCartItemRequest:
+      type: object
+      required: [quantity]
+      properties:
+        quantity: { type: integer }

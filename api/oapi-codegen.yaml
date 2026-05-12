@@ -1,0 +1,6 @@
+package: api
+generate:
+  - gin-server
+  - models
+  - embedded-spec
+output: ../internal/generated/api/api.gen.go

@@ -1,0 +1,75 @@
+openapi: "3.0.3"
+info:
+  title: "Payments API"
+  version: "1.0.0"
+  description: "Payment processing"
+servers:
+  - url: http://localhost:8080/api/v1
+paths:
+  /payments/initiate:
+    post:
+      tags: [Payments]
+      summary: Initiate payment
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InitiatePaymentRequest'
+      responses:
+        '201':
+          description: Created
+  /payments/confirm:
+    post:
+      tags: [Payments]
+      summary: Confirm payment
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmPaymentRequest'
+      responses:
+        '200':
+          description: OK
+  /payments/{id}:
+    get:
+      tags: [Payments]
+      summary: Get payment by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: OK
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    InitiatePaymentRequest:
+      type: object
+      required: [order_id, provider, method]
+      properties:
+        order_id: { type: integer }
+        provider: { type: string, enum: [stripe, paypal, cod] }
+        method: { type: string }
+        currency: { type: string }
+    ConfirmPaymentRequest:
+      type: object
+      required: [provider_ref, status]
+      properties:
+        provider_ref: { type: string }
+        status: { type: string, enum: [COMPLETED, FAILED] }
+        reason: { type: string }

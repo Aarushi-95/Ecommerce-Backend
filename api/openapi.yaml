@@ -1,0 +1,233 @@
+openapi: 3.0.3
+
+info:
+  title: ECommerce Backend API
+  version: 1.0.0
+  description: |
+    # Enterprise ECommerce Backend API
+
+    Production-grade, modular ECommerce system built with Go (Gin + GORM).
+
+    ## Modules
+    | Module       | Description |
+    |--------------|-------------|
+    | **Auth**     | Registration, login, JWT refresh |
+    | **Users**    | CRUD, role management, password change |
+    | **Products** | CRUD with slug look-up, filtering, pagination |
+    | **Categories** | Hierarchical categories with tree endpoint |
+    | **Orders**   | Order lifecycle with state-machine transitions |
+    | **Cart**     | Per-user shopping cart management |
+    | **Payments** | Initiate, confirm, and query payments |
+    | **Inventory** | Stock levels, adjustments, and reservations |
+
+    ## Cross-Cutting Concerns
+    - **Cursor-based pagination** on every list endpoint.
+    - **RBAC** — `ADMIN`, `CUSTOMER`, `SELLER` roles enforced via middleware.
+    - **State Machine** — Orders follow: `PENDING → CONFIRMED → PROCESSING → SHIPPED → DELIVERED → REFUNDED` (with cancellation from eligible states).
+    - **Inventory Reservation** — Stock is reserved atomically when an order is placed.
+    - **Standard Envelope** — Every response is wrapped in `{ success, data, error, meta }`.
+
+  contact:
+    name: API Support
+    email: support@ecommerce-backend.dev
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local Development Server
+
+tags:
+  - name: Auth
+    description: Authentication & token management
+  - name: Users
+    description: User profiles & role management
+  - name: Products
+    description: Product catalog CRUD
+  - name: Categories
+    description: Product categories (hierarchical)
+  - name: Orders
+    description: Order lifecycle & state machine
+  - name: Cart
+    description: Shopping cart management
+  - name: Payments
+    description: Payment processing
+  - name: Inventory
+    description: Stock & inventory management
+
+# Security Schemes
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from `/auth/login` or `/auth/register`.
+
+  # Schemas (references to domain files)
+  schemas:
+    # Common
+    Envelope:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+        error:
+          $ref: '#/components/schemas/ErrorBody'
+        meta:
+          type: object
+    ErrorBody:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+    PaginationMeta:
+      type: object
+      properties:
+        next_page_token:
+          type: string
+        total_items:
+          type: integer
+
+    # Auth
+    RegisterRequest:
+      $ref: './auth/openapi.yml#/components/schemas/RegisterRequest'
+    LoginRequest:
+      $ref: './auth/openapi.yml#/components/schemas/LoginRequest'
+    RefreshRequest:
+      $ref: './auth/openapi.yml#/components/schemas/RefreshRequest'
+    TokenResponse:
+      $ref: './auth/openapi.yml#/components/schemas/TokenResponse'
+
+    # Users
+    UserResponse:
+      $ref: './users/openapi.yml#/components/schemas/UserResponse'
+    UpdateUserRequest:
+      $ref: './users/openapi.yml#/components/schemas/UpdateUserRequest'
+    UpdateUserRoleRequest:
+      $ref: './users/openapi.yml#/components/schemas/UpdateUserRoleRequest'
+
+    # Products
+    CreateProductRequest:
+      $ref: './products/openapi.yml#/components/schemas/CreateProductRequest'
+    UpdateProductRequest:
+      $ref: './products/openapi.yml#/components/schemas/UpdateProductRequest'
+
+    # Categories
+    CreateCategoryRequest:
+      $ref: './categories/openapi.yml#/components/schemas/CreateCategoryRequest'
+    UpdateCategoryRequest:
+      $ref: './categories/openapi.yml#/components/schemas/UpdateCategoryRequest'
+
+    # Orders
+    CreateOrderRequest:
+      $ref: './orders/openapi.yml#/components/schemas/CreateOrderRequest'
+    CreateOrderItem:
+      $ref: './orders/openapi.yml#/components/schemas/CreateOrderItem'
+    UpdateOrderStatusRequest:
+      $ref: './orders/openapi.yml#/components/schemas/UpdateOrderStatusRequest'
+
+    # Cart
+    AddToCartRequest:
+      $ref: './cart/openapi.yml#/components/schemas/AddToCartRequest'
+    UpdateCartItemRequest:
+      $ref: './cart/openapi.yml#/components/schemas/UpdateCartItemRequest'
+
+    # Payments
+    InitiatePaymentRequest:
+      $ref: './payments/openapi.yml#/components/schemas/InitiatePaymentRequest'
+    ConfirmPaymentRequest:
+      $ref: './payments/openapi.yml#/components/schemas/ConfirmPaymentRequest'
+
+    # Inventory
+    SetStockRequest:
+      $ref: './inventory/openapi.yml#/components/schemas/SetStockRequest'
+    AdjustStockRequest:
+      $ref: './inventory/openapi.yml#/components/schemas/AdjustStockRequest'
+    ReserveStockRequest:
+      $ref: './inventory/openapi.yml#/components/schemas/ReserveStockRequest'
+
+# Paths — every route from every handler
+paths:
+  # Auth
+  /auth/register:
+    $ref: './auth/openapi.yml#/paths/~1auth~1register'
+  /auth/login:
+    $ref: './auth/openapi.yml#/paths/~1auth~1login'
+  /auth/refresh:
+    $ref: './auth/openapi.yml#/paths/~1auth~1refresh'
+
+  # Users
+  /users:
+    $ref: './users/openapi.yml#/paths/~1users'
+  /users/me:
+    $ref: './users/openapi.yml#/paths/~1users~1me'
+  /users/{id}:
+    $ref: './users/openapi.yml#/paths/~1users~1{id}'
+  /users/{id}/role:
+    $ref: './users/openapi.yml#/paths/~1users~1{id}~1role'
+  /users/{id}/password:
+    $ref: './users/openapi.yml#/paths/~1users~1{id}~1password'
+
+  # Products
+  /products:
+    $ref: './products/openapi.yml#/paths/~1products'
+  /products/{id}:
+    $ref: './products/openapi.yml#/paths/~1products~1{id}'
+  /products/slug/{slug}:
+    $ref: './products/openapi.yml#/paths/~1products~1slug~1{slug}'
+
+  # Categories
+  /categories:
+    $ref: './categories/openapi.yml#/paths/~1categories'
+  /categories/tree:
+    $ref: './categories/openapi.yml#/paths/~1categories~1tree'
+  /categories/{id}:
+    $ref: './categories/openapi.yml#/paths/~1categories~1{id}'
+  /categories/slug/{slug}:
+    $ref: './categories/openapi.yml#/paths/~1categories~1slug~1{slug}'
+
+  # Orders
+  /orders:
+    $ref: './orders/openapi.yml#/paths/~1orders'
+  /orders/{id}:
+    $ref: './orders/openapi.yml#/paths/~1orders~1{id}'
+  /orders/{id}/status:
+    $ref: './orders/openapi.yml#/paths/~1orders~1{id}~1status'
+  /orders/{id}/cancel:
+    $ref: './orders/openapi.yml#/paths/~1orders~1{id}~1cancel'
+  /orders/{id}/history:
+    $ref: './orders/openapi.yml#/paths/~1orders~1{id}~1history'
+
+  # Cart
+  /cart:
+    $ref: './cart/openapi.yml#/paths/~1cart'
+  /cart/items:
+    $ref: './cart/openapi.yml#/paths/~1cart~1items'
+  /cart/items/{productId}:
+    $ref: './cart/openapi.yml#/paths/~1cart~1items~1{productId}'
+
+  # Payments
+  /payments/initiate:
+    $ref: './payments/openapi.yml#/paths/~1payments~1initiate'
+  /payments/confirm:
+    $ref: './payments/openapi.yml#/paths/~1payments~1confirm'
+  /payments/{id}:
+    $ref: './payments/openapi.yml#/paths/~1payments~1{id}'
+
+  # Inventory
+  /inventory:
+    $ref: './inventory/openapi.yml#/paths/~1inventory'
+  /inventory/product/{productId}:
+    $ref: './inventory/openapi.yml#/paths/~1inventory~1product~1{productId}'
+  /inventory/set:
+    $ref: './inventory/openapi.yml#/paths/~1inventory~1set'
+  /inventory/product/{productId}/adjust:
+    $ref: './inventory/openapi.yml#/paths/~1inventory~1product~1{productId}~1adjust'
+  /inventory/reserve:
+    $ref: './inventory/openapi.yml#/paths/~1inventory~1reserve'
