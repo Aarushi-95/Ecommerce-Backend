@@ -107,7 +107,7 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID uint, req ord
 		}
 
 		if err := s.repo.Create(txCtx, order); err != nil {
-			return fmt.Errorf("create order: %w", err)
+			return apperror.MapGORMErrorWithMessage(err, "failed to create order")
 		}
 
 		// Reserve stock for each item
@@ -118,7 +118,7 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID uint, req ord
 				Reference: fmt.Sprintf("ORDER-%d", order.ID),
 			})
 			if err != nil {
-				return fmt.Errorf("reserve stock for product %d: %w", item.ProductID, err)
+				return apperror.NewInternalServerError(fmt.Sprintf("reserve stock for product %d: %v", item.ProductID, err))
 			}
 		}
 
@@ -131,7 +131,7 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID uint, req ord
 			ChangedByID: userID,
 		}
 		if err := s.repo.AddStatusHistory(txCtx, history); err != nil {
-			return fmt.Errorf("create order: status history: %w", err)
+			return apperror.MapGORMErrorWithMessage(err, "failed to record status history")
 		}
 
 		created = order
@@ -185,13 +185,13 @@ func (s *orderServiceImpl) TransitionStatus(ctx context.Context, id uint, req or
 			case types.OrderStatusCancelled:
 				for _, item := range o.Items {
 					if err := s.inventorySvc.ReleaseStock(txCtx, item.ProductID, item.Quantity, ref); err != nil {
-						return fmt.Errorf("release stock for item %d: %w", item.ProductID, err)
+						return apperror.NewInternalServerError(fmt.Sprintf("release stock for item %d: %v", item.ProductID, err))
 					}
 				}
 			case types.OrderStatusShipped:
 				for _, item := range o.Items {
 					if err := s.inventorySvc.CommitStock(txCtx, item.ProductID, item.Quantity, ref); err != nil {
-						return fmt.Errorf("commit stock for item %d: %w", item.ProductID, err)
+						return apperror.NewInternalServerError(fmt.Sprintf("commit stock for item %d: %v", item.ProductID, err))
 					}
 				}
 			}

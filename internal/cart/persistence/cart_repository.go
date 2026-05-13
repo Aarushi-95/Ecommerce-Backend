@@ -37,7 +37,7 @@ func NewCartRepository(db *gorm.DB, logger *zap.Logger) CartRepository {
 
 func (r *cartRepositoryImpl) FindByUserID(ctx context.Context, userID uint) (*model.Cart, error) {
 	var cart model.Cart
-	err := r.GetDB(ctx).WithContext(ctx).Preload("Items").Where("user_id = ?", userID).First(&cart).Error
+	err := r.GetDB(ctx).WithContext(ctx).Preload("Items").Preload("Items.Product").Where("user_id = ?", userID).First(&cart).Error
 	return &cart, err
 }
 

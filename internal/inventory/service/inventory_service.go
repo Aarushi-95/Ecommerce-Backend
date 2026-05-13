@@ -26,6 +26,7 @@ type InventoryService interface {
 	ReleaseStock(ctx context.Context, productID uint, quantity int, ref string) error
 	CommitStock(ctx context.Context, productID uint, quantity int, ref string) error
 	ListInventory(ctx context.Context, query model.ListInventoryQuery) ([]model.InventoryResponse, types.PaginationInfo, error)
+	DeleteInventoryByProductID(ctx context.Context, productID uint) error
 }
 
 type inventoryServiceImpl struct {
@@ -202,6 +203,10 @@ func (s *inventoryServiceImpl) ListInventory(ctx context.Context, query model.Li
 		out = append(out, *toResponse(&i))
 	}
 	return out, pageInfo, nil
+}
+
+func (s *inventoryServiceImpl) DeleteInventoryByProductID(ctx context.Context, productID uint) error {
+	return s.repo.DeleteByProductID(ctx, productID)
 }
 
 func toResponse(inv *model.Inventory) *model.InventoryResponse {

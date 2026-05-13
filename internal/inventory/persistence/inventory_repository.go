@@ -17,6 +17,7 @@ type InventoryRepository interface {
 	FindByProductID(ctx context.Context, productID uint) (*model.Inventory, error)
 	ListInventory(ctx context.Context, filter string, pageSize *int, cursorIDs []int64, sortBy types.SortBy) ([]model.Inventory, types.PaginationInfo, error)
 	AddLog(ctx context.Context, log *model.InventoryLog) error
+	DeleteByProductID(ctx context.Context, productID uint) error
 }
 
 type inventoryRepositoryImpl struct {
@@ -44,4 +45,8 @@ func (r *inventoryRepositoryImpl) ListInventory(ctx context.Context, filter stri
 
 func (r *inventoryRepositoryImpl) AddLog(ctx context.Context, log *model.InventoryLog) error {
 	return r.GetDB(ctx).WithContext(ctx).Create(log).Error
+}
+
+func (r *inventoryRepositoryImpl) DeleteByProductID(ctx context.Context, productID uint) error {
+	return r.GetDB(ctx).WithContext(ctx).Where("product_id = ?", productID).Delete(&model.Inventory{}).Error
 }

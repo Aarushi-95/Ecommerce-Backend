@@ -5,16 +5,16 @@ import "time"
 
 // Inventory tracks stock levels for each product.
 type Inventory struct {
-	ID              uint      `gorm:"primaryKey;autoIncrement"     json:"id"`
-	ProductID       uint      `gorm:"uniqueIndex;not null"         json:"product_id"`
-	QuantityOnHand  int       `gorm:"not null;default:0"           json:"quantity_on_hand"`
-	QuantityReserved int      `gorm:"not null;default:0"           json:"quantity_reserved"`
-	QuantityAvailable int     `gorm:"-"                            json:"quantity_available"` // computed
-	ReorderPoint    int       `gorm:"not null;default:10"          json:"reorder_point"`
-	ReorderQuantity int       `gorm:"not null;default:50"          json:"reorder_quantity"`
-	LowStockAlert   bool      `gorm:"not null;default:false"       json:"low_stock_alert"`
-	CreatedAt       time.Time `                                    json:"created_at"`
-	UpdatedAt       time.Time `                                    json:"updated_at"`
+	ID                uint      `gorm:"primaryKey;autoIncrement"     json:"id"`
+	ProductID         uint      `gorm:"uniqueIndex;not null"         json:"product_id"`
+	QuantityOnHand    int       `gorm:"not null;default:0"           json:"quantity_on_hand"`
+	QuantityReserved  int       `gorm:"not null;default:0"           json:"quantity_reserved"`
+	QuantityAvailable int       `gorm:"-"                            json:"quantity_available"` // computed
+	ReorderPoint      int       `gorm:"not null;default:10"          json:"reorder_point"`
+	ReorderQuantity   int       `gorm:"not null;default:50"          json:"reorder_quantity"`
+	LowStockAlert     bool      `gorm:"not null;default:false"       json:"low_stock_alert"`
+	CreatedAt         time.Time `                                    json:"created_at"`
+	UpdatedAt         time.Time `                                    json:"updated_at"`
 }
 
 func (Inventory) TableName() string { return "inventories" }

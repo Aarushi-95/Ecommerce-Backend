@@ -37,6 +37,28 @@ components:
         data: { type: object }
         error: { $ref: "#/components/schemas/ErrorBody" }
         meta: { type: object }
+    CartItemResponse:
+      type: object
+      properties:
+        id: { type: integer }
+        cart_id: { type: integer }
+        product_id: { type: integer }
+        quantity: { type: integer }
+        unit_price: { type: number }
+        subtotal: { type: number }
+        is_available: { type: boolean }
+        product_name: { type: string }
+    CartResponse:
+      type: object
+      properties:
+        id: { type: integer }
+        user_id: { type: integer }
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CartItemResponse"
+        total_items: { type: integer }
+        total_price: { type: number }
     ErrorBody:
       type: object
       properties:

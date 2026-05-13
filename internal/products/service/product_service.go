@@ -13,6 +13,8 @@ import (
 	"github.com/ecommerce/backend/internal/products/mapper"
 	"github.com/ecommerce/backend/internal/products/model"
 	"github.com/ecommerce/backend/internal/products/persistence"
+	categoryPersistence "github.com/ecommerce/backend/internal/categories/persistence"
+	inventoryService "github.com/ecommerce/backend/internal/inventory/service"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
@@ -29,12 +31,14 @@ type ProductService interface {
 }
 
 type productServiceImpl struct {
-	repo   persistence.ProductRepository
-	logger *zap.Logger
+	repo         persistence.ProductRepository
+	categoryRepo categoryPersistence.CategoryRepository
+	inventorySvc inventoryService.InventoryService
+	logger       *zap.Logger
 }
 
-func NewProductService(repo persistence.ProductRepository, logger *zap.Logger) ProductService {
-	return &productServiceImpl{repo: repo, logger: logger}
+func NewProductService(repo persistence.ProductRepository, categoryRepo categoryPersistence.CategoryRepository, inventorySvc inventoryService.InventoryService, logger *zap.Logger) ProductService {
+	return &productServiceImpl{repo: repo, categoryRepo: categoryRepo, inventorySvc: inventorySvc, logger: logger}
 }
 
 func (s *productServiceImpl) CreateProduct(ctx context.Context, sellerID uint, req model.CreateProductRequest) (*model.ProductResponse, error) {
@@ -54,6 +58,14 @@ func (s *productServiceImpl) CreateProduct(ctx context.Context, sellerID uint, r
 	}
 	if existingSlug != nil && existingSlug.ID != 0 {
 		return nil, apperror.NewConflictError(fmt.Sprintf("slug '%s' already exists", req.Slug))
+	}
+
+	// Category existence check
+	if _, err := s.categoryRepo.GetByID(ctx, req.CategoryID); err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperror.NewBadRequestError(fmt.Sprintf("category %d does not exist", req.CategoryID))
+		}
+		return nil, err
 	}
 
 	p := &model.Product{
@@ -120,6 +132,12 @@ func (s *productServiceImpl) UpdateProduct(ctx context.Context, id uint, sellerI
 		p.ComparePrice = req.ComparePrice
 	}
 	if req.CategoryID != 0 {
+		if _, err := s.categoryRepo.GetByID(ctx, req.CategoryID); err != nil {
+			if err == gorm.ErrRecordNotFound {
+				return nil, apperror.NewBadRequestError(fmt.Sprintf("category %d does not exist", req.CategoryID))
+			}
+			return nil, err
+		}
 		p.CategoryID = req.CategoryID
 	}
 	if req.Brand != "" {
@@ -154,6 +172,9 @@ func (s *productServiceImpl) DeleteProduct(ctx context.Context, id uint, sellerI
 	}
 	if sellerID != 0 && p.SellerID != sellerID {
 		return apperror.NewForbiddenError("you do not own this product")
+	}
+	if err := s.inventorySvc.DeleteInventoryByProductID(ctx, id); err != nil {
+		s.logger.Warn("failed to delete inventory for product", zap.Uint("product_id", id), zap.Error(err))
 	}
 	return s.repo.SoftDelete(ctx, id)
 }

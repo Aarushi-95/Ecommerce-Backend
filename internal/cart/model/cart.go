@@ -1,7 +1,11 @@
 // Package model defines the Cart domain entity and DTOs.
 package model
 
-import "time"
+import (
+	"time"
+
+	productModel "github.com/ecommerce/backend/internal/products/model"
+)
 
 // Cart holds the shopping session for a user.
 type Cart struct {
@@ -24,6 +28,8 @@ type CartItem struct {
 	UnitPrice float64   `gorm:"not null;type:decimal(12,2)" json:"unit_price"`
 	CreatedAt time.Time `                                json:"created_at"`
 	UpdatedAt time.Time `                                json:"updated_at"`
+
+	Product *productModel.Product `gorm:"foreignKey:ProductID" json:"product,omitempty"`
 }
 
 func (CartItem) TableName() string { return "cart_items" }
@@ -46,6 +52,8 @@ type CartItemResponse struct {
 	Quantity  int     `json:"quantity"`
 	UnitPrice float64 `json:"unit_price"`
 	Subtotal  float64 `json:"subtotal"`
+	IsAvailable bool   `json:"is_available"`
+	ProductName string `json:"product_name,omitempty"`
 }
 
 type CartResponse struct {

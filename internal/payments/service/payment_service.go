@@ -58,7 +58,7 @@ func NewPaymentService(
 func (s *paymentServiceImpl) InitiatePayment(ctx context.Context, userID uint, req model.InitiatePaymentRequest) (*model.PaymentResponse, error) {
 	order, err := s.orderRepo.GetByID(ctx, req.OrderID)
 	if err != nil {
-		return nil, apperror.NewNotFoundError("order not found")
+		return nil, apperror.MapGORMErrorWithMessage(err, "order not found")
 	}
 
 	if order.UserID != userID {
@@ -84,7 +84,7 @@ func (s *paymentServiceImpl) InitiatePayment(ctx context.Context, userID uint, r
 		ref, err := gateway.CreateTransaction(ctx, payment)
 		if err != nil {
 			s.logger.Error("failed to initiate external payment", zap.Error(err), zap.String("provider", req.Provider))
-			return nil, fmt.Errorf("failed to initiate payment with %s: %w", req.Provider, err)
+			return nil, apperror.NewInternalServerError(fmt.Sprintf("failed to initiate payment with %s: %v", req.Provider, err))
 		}
 		payment.ProviderRef = ref
 	} else {
@@ -93,7 +93,7 @@ func (s *paymentServiceImpl) InitiatePayment(ctx context.Context, userID uint, r
 	}
 
 	if err := s.repo.Create(ctx, payment); err != nil {
-		return nil, err
+		return nil, apperror.MapGORMError(err)
 	}
 
 	return s.toResponse(payment), nil
@@ -115,7 +115,7 @@ func (s *paymentServiceImpl) ConfirmPayment(ctx context.Context, req model.Confi
 		payment.Status = req.Status
 		payment.FailureReason = req.Reason
 		if err := s.repo.Save(txCtx, payment); err != nil {
-			return err
+			return apperror.MapGORMError(err)
 		}
 
 		if req.Status == "COMPLETED" {
