@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/ecommerce/backend/internal/payments/model"
 	"github.com/plutov/paypal/v4"
@@ -25,7 +26,7 @@ func NewPayPalGateway(clientID, secret, mode string) PaymentGateway {
 func (g *paypalGateway) CreateTransaction(ctx context.Context, payment *model.Payment) (string, error) {
 	if g.clientID == "" || g.secret == "" {
 		// If no credentials, return a mock reference for development
-		return fmt.Sprintf("paypal_mock_%d", payment.OrderID), nil
+		return fmt.Sprintf("paypal_mock_%d_%d", payment.OrderID, time.Now().UnixNano()), nil
 	}
 
 	base := paypal.APIBaseSandBox

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/ecommerce/backend/internal/common/apperror"
 	"github.com/ecommerce/backend/internal/common/filters"
@@ -91,7 +92,7 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID uint, req ord
 			})
 		}
 
-		currency := req.Currency
+		currency := strings.ToUpper(req.Currency)
 		if currency == "" {
 			currency = "USD"
 		}
