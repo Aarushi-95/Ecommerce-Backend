@@ -35,7 +35,10 @@ func (s *OrderRepoTestSuite) SetupSuite() {
 				WithOccurrence(2).
 				WithStartupTimeout(15*time.Second)),
 	)
-	s.NoError(err)
+	if err != nil {
+		s.T().Skipf("skipping integration test: docker not available: %v", err)
+		return
+	}
 	s.container = pgContainer
 
 	connStr, err := pgContainer.ConnectionString(ctx, "sslmode=disable")
@@ -52,19 +55,27 @@ func (s *OrderRepoTestSuite) SetupSuite() {
 }
 
 func (s *OrderRepoTestSuite) TearDownSuite() {
-	s.container.Terminate(context.Background())
+	if s.container != nil {
+		s.container.Terminate(context.Background())
+	}
 }
 
 func (s *OrderRepoTestSuite) SetupTest() {
+	if s.db == nil {
+		return
+	}
 	s.db.Exec("TRUNCATE TABLE orders, order_items, order_status_histories RESTART IDENTITY CASCADE")
 }
 
 func (s *OrderRepoTestSuite) TestCreateOrder() {
+	if s.db == nil {
+		s.T().Skip("docker not available")
+	}
 	ctx := context.Background()
 	order := &model.Order{
-		UserID:     1,
+		UserID:      1,
 		TotalAmount: 100.0,
-		Status:     "PENDING",
+		Status:      "PENDING",
 		Items: []model.OrderItem{
 			{ProductID: 101, Quantity: 2, UnitPrice: 50.0},
 		},
@@ -83,3 +94,4 @@ func (s *OrderRepoTestSuite) TestCreateOrder() {
 func TestOrderRepoSuite(t *testing.T) {
 	suite.Run(t, new(OrderRepoTestSuite))
 }
+

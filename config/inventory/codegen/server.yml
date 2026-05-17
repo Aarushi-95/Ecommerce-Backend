@@ -1,0 +1,6 @@
+package: server
+output: internal/inventory/server/server.go
+generate:
+  gin-server: true
+  strict-server: true
+  embedded-spec: true

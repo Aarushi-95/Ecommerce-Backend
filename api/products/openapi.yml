@@ -1,148 +1,94 @@
 openapi: "3.0.3"
 info:
-  title: "Products API"
+  title: "ECommerce Products API"
+  description: "Provides operations for product catalog management — CRUD, slug lookup, filtering, and pagination."
   version: "1.0.0"
-  description: "Product catalog management."
+
 security:
   - Scopes: []
   - Roles: []
-servers:
-  - url: http://localhost:8080/api/v1
-
-components:
-  securitySchemes:
-    BearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: JWT token obtained from /auth/login or /auth/register.
-    Scopes:
-      type: oauth2
-      flows:
-        clientCredentials:
-          tokenUrl: /api/v1/auth/token
-          scopes:
-            read:all: "Read access"
-            write:all: "Write access"
-    Roles:
-      type: apiKey
-      in: header
-      name: X-User-Role
-      description: "RBAC role documentation. Allowed values: ADMIN, CUSTOMER, SELLER."
-  schemas:
-    Envelope:
-      type: object
-      properties:
-        success: { type: boolean }
-        data: { type: object }
-        error: { $ref: "#/components/schemas/ErrorBody" }
-        meta: { type: object }
-    ErrorBody:
-      type: object
-      properties:
-        code: { type: integer }
-        message: { type: string }
-    CreateProductRequest:
-      type: object
-      required: [name, slug, sku, price, category_id]
-      properties:
-        name: { type: string, minLength: 1 }
-        slug: { type: string, minLength: 1 }
-        description: { type: string }
-        sku: { type: string, minLength: 1 }
-        price: { type: number, minimum: 0 }
-        compare_price: { type: number, minimum: 0 }
-        category_id: { type: integer }
-        brand: { type: string }
-        tags: { type: string }
-        image_urls: { type: string }
-        weight: { type: number }
-        is_featured: { type: boolean }
-    UpdateProductRequest:
-      type: object
-      properties:
-        name: { type: string }
-        description: { type: string }
-        price: { type: number, minimum: 0 }
-        compare_price: { type: number, minimum: 0 }
-        category_id: { type: integer }
-        brand: { type: string }
-        tags: { type: string }
-        image_urls: { type: string }
-        weight: { type: number }
-        is_active: { type: boolean }
-        is_featured: { type: boolean }
-  responses:
-    ErrorResponse:
-      description: Error response
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Envelope"
 
 paths:
-  /products:
+  /api/v1/products:
     get:
-      tags: [Products]
-      summary: "List all products"
-      description: "Returns a paginated list of active products. Public endpoint."
+      tags:
+        - Products
+      summary: List Products
+      description: |
+        Returns a paginated, filterable list of products.
+        Supported sort fields listed below.
+        ```json
+        ["id", "name", "price", "created_at", "is_featured"]
+        ```
+        Supported filter fields listed below.
+        ```json
+        ["id", "category_id", "is_active", "brand", "is_featured"]
+        ```
       security:
-        - Scopes: ["read:all"]
-        - Roles: []
+        - Scopes: ["read:all", "read:products"]
+        - Roles: ["Admin", "Customer", "Seller"]
       parameters:
-        - name: page_size
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
-        - name: page_token
-          in: query
-          schema: { type: string }
-        - name: category_id
-          in: query
-          schema: { type: integer }
-        - name: brand
-          in: query
-          schema: { type: string }
-        - name: is_featured
-          in: query
-          schema: { type: boolean }
-      responses:
-        "200":
-          description: "Paginated list of products"
+        - name: "filters"
+          description: |
+            Return products that match the supported filters listed below.
+            ```json
+            ["id", "category_id", "is_active", "brand", "is_featured"]
+          in: "query"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Envelope"
+                $ref: "#/components/schemas/ProductFilter"
+        - name: "sortBy"
+          description: |
+            Return products sorted by the specified field and order. Supported fields listed below.
+            ```json
+            ["id", "name", "price", "created_at", "is_featured"]
+          in: "query"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sort"
+        - name: "pageSize"
+          description: "Number of products to return per page. Must be a multiple of 10. Default value is 10, maximum value is 100. Exclusive with pageToken."
+          in: "query"
+          schema:
+            type: "integer"
+            multipleOf: 10
+            maximum: 100
+            minimum: 10
+        - name: "pageToken"
+          description: "Which page of results to return. Exclusive with pageSize."
+          in: "query"
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "List of Products"
+          $ref: "#/components/responses/ProductListResponse"
         "400":
-          description: "Bad Request"
+          description: "Invalid"
           $ref: "#/components/responses/ErrorResponse"
         "500":
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
     post:
-      tags: [Products]
-      summary: "Create a new product"
-      description: "Create a product listing. ADMIN or SELLER."
+      tags:
+        - Products
+      summary: Create a Product
+      description: Create a new product listing. Admin or Seller only.
       security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "ADMIN",
-              "SELLER",
-            ]
+        - Scopes: ["write:all", "write:products"]
+        - Roles: ["Admin", "Seller"]
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateProductRequest"
+        $ref: "#/components/requestBodies/CreateProductRequest"
       responses:
         "201":
-          description: "Product created successfully"
+          description: "Created"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Envelope"
+                $ref: "#/components/schemas/IdObject"
         "400":
           description: "Bad Request"
           $ref: "#/components/responses/ErrorResponse"
@@ -156,26 +102,21 @@ paths:
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-  /products/{id}:
+  /api/v1/products/{id}:
     get:
-      tags: [Products]
-      summary: "Get product by ID"
-      description: "Retrieve a single product by its ID. Public endpoint."
+      tags:
+        - Products
+      summary: Get Product by ID
+      description: Retrieve a single product by its ID. Public endpoint.
       security:
-        - Scopes: ["read:all"]
-        - Roles: []
+        - Scopes: ["read:all", "read:products"]
+        - Roles: ["Admin", "Customer", "Seller"]
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: "#/components/parameters/Id"
       responses:
         "200":
           description: "Product found"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          $ref: "#/components/responses/ProductResponse"
         "404":
           description: "Not Found"
           $ref: "#/components/responses/ErrorResponse"
@@ -183,35 +124,24 @@ paths:
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-    put:
-      tags: [Products]
-      summary: "Update product"
-      description: "Update an existing product. ADMIN or SELLER."
+    patch:
+      tags:
+        - Products
+      summary: Update Product
+      description: Update an existing product. Admin or Seller only.
       security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "ADMIN",
-              "SELLER",
-            ]
+        - Scopes: ["write:all", "write:products"]
+        - Roles: ["Admin", "Seller"]
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: "#/components/parameters/Id"
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateProductRequest"
+        $ref: "#/components/requestBodies/UpdateProductRequest"
       responses:
         "200":
-          description: "Product updated successfully"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          description: "Updated"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -226,24 +156,18 @@ paths:
           $ref: "#/components/responses/ErrorResponse"
 
     delete:
-      tags: [Products]
-      summary: "Delete product"
-      description: "Soft-delete a product. ADMIN or SELLER."
+      tags:
+        - Products
+      summary: Delete Product
+      description: Soft-delete a product. Admin or Seller only.
       security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "ADMIN",
-              "SELLER",
-            ]
+        - Scopes: ["write:all", "write:products"]
+        - Roles: ["Admin", "Seller"]
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: "#/components/parameters/Id"
       responses:
-        "204":
-          description: "Product deleted"
+        "200":
+          description: "Deleted"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -257,29 +181,402 @@ paths:
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-  /products/slug/{slug}:
+  /api/v1/products/slug/{slug}:
     get:
-      tags: [Products]
-      summary: "Get product by slug"
-      description: "Retrieve a single product by its slug. Public endpoint."
+      tags:
+        - Products
+      summary: Get Product by Slug
+      description: Retrieve a single product by its URL slug. Public endpoint.
       security:
-        - Scopes: ["read:all"]
-        - Roles: []
+        - Scopes: ["read:all", "read:products"]
+        - Roles: ["Admin", "Customer", "Seller"]
       parameters:
-        - name: slug
-          in: path
-          required: true
-          schema: { type: string }
+        - $ref: "#/components/parameters/Slug"
       responses:
         "200":
           description: "Product found"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          $ref: "#/components/responses/ProductResponse"
         "404":
           description: "Not Found"
           $ref: "#/components/responses/ErrorResponse"
         "500":
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
+
+components:
+  securitySchemes:
+    Scopes:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: "${AUTH_TOKEN_URL}"
+          scopes:
+            read:all: "Read access to all resources"
+            write:all: "Write access to all resources"
+            read:products: "Read Products"
+            write:products: "Full access to Products"
+    Roles:
+      type: apiKey
+      in: header
+      name: X-JWT-Token
+
+  parameters:
+    Id:
+      name: "id"
+      in: "path"
+      description: "ID of the Product"
+      required: true
+      schema:
+        type: integer
+        format: int64
+    Slug:
+      name: "slug"
+      in: "path"
+      description: "URL slug of the Product"
+      required: true
+      schema:
+        type: string
+        minLength: 1
+
+  schemas:
+    IdObject:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+      required:
+        - id
+
+    ProductResponse:
+      type: object
+      description: "Product details"
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+          nullable: true
+        sku:
+          type: string
+        price:
+          type: number
+          format: double
+        compare_price:
+          type: number
+          format: double
+          nullable: true
+        category_id:
+          type: integer
+          format: int64
+          nullable: true
+        brand:
+          type: string
+          nullable: true
+        tags:
+          type: string
+          nullable: true
+        image_urls:
+          type: string
+          nullable: true
+        weight:
+          type: number
+          format: double
+          nullable: true
+        is_active:
+          type: boolean
+        is_featured:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - slug
+        - sku
+        - price
+        - is_active
+        - is_featured
+        - created_at
+        - updated_at
+
+    CreateProductRequest:
+      type: object
+      description: "New product payload"
+      properties:
+        name:
+          type: string
+          minLength: 1
+        slug:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          nullable: true
+        sku:
+          type: string
+          minLength: 1
+        price:
+          type: number
+          format: double
+          minimum: 0
+        compare_price:
+          type: number
+          format: double
+          minimum: 0
+          nullable: true
+        category_id:
+          type: integer
+          format: int64
+          nullable: true
+        brand:
+          type: string
+          nullable: true
+        tags:
+          type: string
+          nullable: true
+        image_urls:
+          type: string
+          nullable: true
+        weight:
+          type: number
+          format: double
+          nullable: true
+        is_featured:
+          type: boolean
+          default: false
+      required:
+        - name
+        - slug
+        - sku
+        - price
+
+    UpdateProductRequest:
+      type: object
+      description: "Fields to update on the product. All fields are optional."
+      properties:
+        name:
+          type: string
+          minLength: 1
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        price:
+          type: number
+          format: double
+          minimum: 0
+          nullable: true
+        compare_price:
+          type: number
+          format: double
+          minimum: 0
+          nullable: true
+        category_id:
+          type: integer
+          format: int64
+          nullable: true
+        brand:
+          type: string
+          nullable: true
+        tags:
+          type: string
+          nullable: true
+        image_urls:
+          type: string
+          nullable: true
+        weight:
+          type: number
+          format: double
+          nullable: true
+        is_active:
+          type: boolean
+          nullable: true
+        is_featured:
+          type: boolean
+          nullable: true
+
+    PaginationInfo:
+      type: object
+      properties:
+        pageSize:
+          type: integer
+        totalCountApprox:
+          type: integer
+        pageTokens:
+          type: array
+          items:
+            type: string
+            minLength: 1
+
+    Sort:
+      type: object
+      description: "Specifies the field and direction to sort results by."
+      properties:
+        field:
+          type: string
+          minLength: 1
+          description: "The field to sort by"
+          default: "id"
+          enum:
+            - id
+            - name
+            - price
+            - created_at
+            - is_featured
+        order:
+          type: string
+          minLength: 1
+          description: "Sorting order"
+          enum:
+            - DESC
+            - ASC
+          default: DESC
+      required:
+        - field
+        - order
+
+    ProductFilter:
+      type: array
+      items:
+        $ref: "#/components/schemas/Filter"
+
+    Filter:
+      type: object
+      description: "A filter definition. Use oneOf sub-types to express the filter condition."
+      properties:
+        field:
+          type: string
+          minLength: 1
+          enum:
+            - id
+            - category_id
+            - is_active
+            - brand
+            - is_featured
+      oneOf:
+        - $ref: "#/components/schemas/IsFilter"
+        - $ref: "#/components/schemas/IsNotFilter"
+        - $ref: "#/components/schemas/IsNullFilter"
+
+    IsFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [is]
+        field:
+          type: string
+          minLength: 1
+        value:
+          oneOf:
+            - type: array
+              items:
+                type: number
+              minItems: 1
+            - type: array
+              items:
+                type: string
+              minItems: 1
+      required:
+        - type
+        - field
+        - value
+      description: "Checks if a field equals the specified value."
+
+    IsNotFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [isNot]
+        field:
+          type: string
+          minLength: 1
+        value:
+          oneOf:
+            - type: array
+              items:
+                type: number
+              minItems: 1
+            - type: array
+              items:
+                type: string
+              minItems: 1
+      required:
+        - type
+        - field
+        - value
+      description: "Checks if a field does NOT equal the specified value."
+
+    IsNullFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [isNull]
+        field:
+          type: string
+          minLength: 1
+      required:
+        - type
+        - field
+      description: "Checks if a field is null."
+
+  requestBodies:
+    CreateProductRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/CreateProductRequest"
+    UpdateProductRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/UpdateProductRequest"
+
+  responses:
+    ProductResponse:
+      description: "Product"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ProductResponse"
+    ProductListResponse:
+      description: "Product List"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProductResponse"
+              paginationInfo:
+                $ref: "#/components/schemas/PaginationInfo"
+    ErrorResponse:
+      description: "Error Response"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              errorCode:
+                type: string
+              message:
+                type: string

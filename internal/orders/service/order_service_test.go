@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/ecommerce/backend/internal/common/persistence/repository"
@@ -19,12 +20,12 @@ import (
 
 type OrderServiceTestSuite struct {
 	suite.Suite
-	ctrl        *gomock.Controller
-	mockRepo    *orderPersistence.MockOrderRepository
+	ctrl         *gomock.Controller
+	mockRepo     *orderPersistence.MockOrderRepository
 	mockProdRepo *productPersistence.MockProductRepository
-	mockInvSvc  *inventoryService.MockInventoryService
-	mockTx      *repository.MockTxManager
-	svc         OrderService
+	mockInvSvc   *inventoryService.MockInventoryService
+	mockTx       *repository.MockTxManager
+	svc          OrderService
 }
 
 func (s *OrderServiceTestSuite) SetupTest() {
@@ -58,7 +59,6 @@ func (s *OrderServiceTestSuite) TestCreateOrder_Success() {
 		SKU:      "SKU-A",
 	}
 
-	// Mock transaction wrapper
 	s.mockTx.EXPECT().
 		WithTransaction(ctx, gomock.Any()).
 		DoAndReturn(func(ctx context.Context, fn func(ctx context.Context) error) error {
@@ -81,13 +81,76 @@ func (s *OrderServiceTestSuite) TestCreateOrder_Success() {
 	assert.Equal(s.T(), string(types.OrderStatusPending), resp.Status)
 }
 
+func (s *OrderServiceTestSuite) TestCreateOrder_ProductNotFound() {
+	ctx := context.Background()
+
+	s.mockTx.EXPECT().
+		WithTransaction(ctx, gomock.Any()).
+		DoAndReturn(func(ctx context.Context, fn func(ctx context.Context) error) error {
+			return fn(ctx)
+		})
+
+	s.mockProdRepo.EXPECT().GetByID(gomock.Any(), uint(999)).Return(nil, errors.New("not found"))
+
+	resp, err := s.svc.CreateOrder(ctx, 1, model.CreateOrderRequest{
+		Items: []model.CreateOrderItem{{ProductID: 999, Quantity: 1}},
+	})
+
+	assert.Error(s.T(), err)
+	assert.Nil(s.T(), resp)
+}
+
+func (s *OrderServiceTestSuite) TestCreateOrder_InsufficientStock() {
+	ctx := context.Background()
+	product := &productModel.Product{ID: 10, Price: 50.0, IsActive: true}
+
+	s.mockTx.EXPECT().
+		WithTransaction(ctx, gomock.Any()).
+		DoAndReturn(func(ctx context.Context, fn func(ctx context.Context) error) error {
+			return fn(ctx)
+		})
+
+	s.mockProdRepo.EXPECT().GetByID(gomock.Any(), uint(10)).Return(product, nil)
+	s.mockRepo.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, o *model.Order) error {
+		o.ID = 50
+		return nil
+	})
+	s.mockInvSvc.EXPECT().ReserveStock(gomock.Any(), gomock.Any()).Return(errors.New("insufficient stock"))
+
+	resp, err := s.svc.CreateOrder(ctx, 1, model.CreateOrderRequest{
+		Items: []model.CreateOrderItem{{ProductID: 10, Quantity: 100}},
+	})
+
+	assert.Error(s.T(), err)
+	assert.Nil(s.T(), resp)
+}
+
+func (s *OrderServiceTestSuite) TestCreateOrder_EmptyItems() {
+	ctx := context.Background()
+
+	s.mockTx.EXPECT().
+		WithTransaction(ctx, gomock.Any()).
+		DoAndReturn(func(ctx context.Context, fn func(ctx context.Context) error) error {
+			return fn(ctx)
+		})
+
+	s.mockRepo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(errors.New("empty items not allowed"))
+
+	resp, err := s.svc.CreateOrder(ctx, 1, model.CreateOrderRequest{
+		Items: []model.CreateOrderItem{}, // empty
+	})
+
+	assert.Error(s.T(), err)
+	assert.Nil(s.T(), resp)
+}
+
 func (s *OrderServiceTestSuite) TestTransitionStatus_ValidTransition() {
 	ctx := context.Background()
 	orderID := uint(100)
 	order := &model.Order{
-		ID:     orderID,
-		Status: string(types.OrderStatusPending),
-		Items:  []model.OrderItem{{ID: 1}},
+		ID:          orderID,
+		Status:      string(types.OrderStatusPending),
+		Items:       []model.OrderItem{{ID: 1}},
 		TotalAmount: 100.0,
 	}
 
@@ -98,7 +161,6 @@ func (s *OrderServiceTestSuite) TestTransitionStatus_ValidTransition() {
 
 	s.mockRepo.EXPECT().GetOrderWithDetails(ctx, orderID).Return(order, nil)
 
-	// TransitionStatus starts a transaction via the callback in NewStateContext
 	s.mockTx.EXPECT().
 		WithTransaction(ctx, gomock.Any()).
 		DoAndReturn(func(ctx context.Context, fn func(ctx context.Context) error) error {
@@ -134,6 +196,19 @@ func (s *OrderServiceTestSuite) TestTransitionStatus_InvalidTransition() {
 	assert.Error(s.T(), err)
 	assert.Nil(s.T(), resp)
 	assert.Contains(s.T(), err.Error(), "cannot transition")
+}
+
+func (s *OrderServiceTestSuite) TestTransitionStatus_OrderNotFound() {
+	ctx := context.Background()
+
+	s.mockRepo.EXPECT().GetOrderWithDetails(ctx, uint(999)).Return(nil, errors.New("not found"))
+
+	resp, err := s.svc.TransitionStatus(ctx, 999, model.UpdateOrderStatusRequest{
+		Status: string(types.OrderStatusConfirmed),
+	}, 1)
+
+	assert.Error(s.T(), err)
+	assert.Nil(s.T(), resp)
 }
 
 func TestOrderServiceSuite(t *testing.T) {

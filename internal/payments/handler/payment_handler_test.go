@@ -1,18 +1,16 @@
 package handler
 
 import (
-	"bytes"
-	"encoding/json"
-	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/ecommerce/backend/internal/common/apperror"
 	"github.com/ecommerce/backend/internal/payments/model"
+	"github.com/ecommerce/backend/internal/payments/server"
 	"github.com/ecommerce/backend/internal/payments/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
-	"go.uber.org/zap"
 )
 
 func TestPaymentHandler_InitiatePayment(t *testing.T) {
@@ -21,8 +19,7 @@ func TestPaymentHandler_InitiatePayment(t *testing.T) {
 	defer ctrl.Finish()
 
 	mockSvc := service.NewMockPaymentService(ctrl)
-	logger := zap.NewNop()
-	h := NewPaymentHandler(mockSvc, logger)
+	h := NewPaymentHandler(mockSvc)
 
 	t.Run("successful initiate payment", func(t *testing.T) {
 		userID := uint(1)
@@ -30,6 +27,7 @@ func TestPaymentHandler_InitiatePayment(t *testing.T) {
 			OrderID:  1,
 			Provider: "stripe",
 			Method:   "card",
+			Currency: "USD",
 		}
 		resp := &model.PaymentResponse{
 			ID:          1,
@@ -43,15 +41,52 @@ func TestPaymentHandler_InitiatePayment(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 
 		c.Set("user_id", userID)
+		c.Set("user_role", "CUSTOMER")
 
-		jsonBytes, _ := json.Marshal(req)
-		c.Request, _ = http.NewRequest("POST", "/api/v1/payments/initiate", bytes.NewBuffer(jsonBytes))
-		c.Request.Header.Set("Content-Type", "application/json")
+		currency := "USD"
+		method := "card"
+		reqObject := server.PostApiV1PaymentsInitiateRequestObject{
+			Body: &server.PostApiV1PaymentsInitiateJSONRequestBody{
+				OrderId:  1,
+				Provider: "stripe",
+				Method:   &method,
+				Currency: &currency,
+			},
+		}
 
-		h.InitiatePayment(c)
+		res, err := h.PostApiV1PaymentsInitiate(c, reqObject)
+		assert.NoError(t, err)
 
-		assert.Equal(t, http.StatusCreated, w.Code)
-		assert.Contains(t, w.Body.String(), "pi_123")
+		jsonRes, ok := res.(server.PostApiV1PaymentsInitiate201JSONResponse)
+		assert.True(t, ok)
+		assert.Equal(t, int64(1), jsonRes.Id)
+	})
+
+	t.Run("order not found", func(t *testing.T) {
+		userID := uint(1)
+		req := model.InitiatePaymentRequest{OrderID: 999, Provider: "stripe", Method: "card"}
+
+		mockSvc.EXPECT().InitiatePayment(gomock.Any(), userID, req).Return(nil, apperror.NewNotFoundError("order not found"))
+
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Set("user_id", userID)
+		c.Set("user_role", "CUSTOMER")
+
+		method := "card"
+		reqObject := server.PostApiV1PaymentsInitiateRequestObject{
+			Body: &server.PostApiV1PaymentsInitiateJSONRequestBody{
+				OrderId:  999,
+				Provider: "stripe",
+				Method:   &method,
+			},
+		}
+
+		res, err := h.PostApiV1PaymentsInitiate(c, reqObject)
+		assert.NoError(t, err)
+
+		_, ok := res.(server.PostApiV1PaymentsInitiate404JSONResponse)
+		assert.True(t, ok)
 	})
 }
 
@@ -61,8 +96,7 @@ func TestPaymentHandler_ConfirmPayment(t *testing.T) {
 	defer ctrl.Finish()
 
 	mockSvc := service.NewMockPaymentService(ctrl)
-	logger := zap.NewNop()
-	h := NewPaymentHandler(mockSvc, logger)
+	h := NewPaymentHandler(mockSvc)
 
 	t.Run("successful confirm payment", func(t *testing.T) {
 		req := model.ConfirmPaymentRequest{
@@ -79,14 +113,21 @@ func TestPaymentHandler_ConfirmPayment(t *testing.T) {
 
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
+		c.Set("user_id", uint(1))
+		c.Set("user_role", "CUSTOMER")
 
-		jsonBytes, _ := json.Marshal(req)
-		c.Request, _ = http.NewRequest("POST", "/api/v1/payments/confirm", bytes.NewBuffer(jsonBytes))
-		c.Request.Header.Set("Content-Type", "application/json")
+		reqObject := server.PostApiV1PaymentsConfirmRequestObject{
+			Body: &server.PostApiV1PaymentsConfirmJSONRequestBody{
+				ProviderRef: "pi_123",
+				Status:      "COMPLETED",
+			},
+		}
 
-		h.ConfirmPayment(c)
+		res, err := h.PostApiV1PaymentsConfirm(c, reqObject)
+		assert.NoError(t, err)
 
-		assert.Equal(t, http.StatusOK, w.Code)
-		assert.Contains(t, w.Body.String(), "COMPLETED")
+		jsonRes, ok := res.(server.PostApiV1PaymentsConfirm200JSONResponse)
+		assert.True(t, ok)
+		assert.Equal(t, int64(1), jsonRes.Id)
 	})
 }

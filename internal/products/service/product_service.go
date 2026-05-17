@@ -119,19 +119,12 @@ func (s *productServiceImpl) UpdateProduct(ctx context.Context, id uint, sellerI
 	if sellerID != 0 && p.SellerID != sellerID {
 		return nil, apperror.NewForbiddenError("you do not own this product")
 	}
-	if req.Name != "" {
-		p.Name = req.Name
-	}
-	if req.Description != "" {
-		p.Description = req.Description
-	}
-	if req.Price > 0 {
-		p.Price = req.Price
-	}
-	if req.ComparePrice >= 0 {
-		p.ComparePrice = req.ComparePrice
-	}
-	if req.CategoryID != 0 {
+	p.Name = req.Name
+	p.Description = req.Description
+	p.Price = req.Price
+	p.ComparePrice = req.ComparePrice
+
+	if req.CategoryID != 0 && req.CategoryID != p.CategoryID {
 		if _, err := s.categoryRepo.GetByID(ctx, req.CategoryID); err != nil {
 			if err == gorm.ErrRecordNotFound {
 				return nil, apperror.NewBadRequestError(fmt.Sprintf("category %d does not exist", req.CategoryID))
@@ -140,18 +133,12 @@ func (s *productServiceImpl) UpdateProduct(ctx context.Context, id uint, sellerI
 		}
 		p.CategoryID = req.CategoryID
 	}
-	if req.Brand != "" {
-		p.Brand = req.Brand
-	}
-	if req.Tags != "" {
-		p.Tags = req.Tags
-	}
-	if req.ImageURLs != "" {
-		p.ImageURLs = req.ImageURLs
-	}
-	if req.Weight > 0 {
-		p.Weight = req.Weight
-	}
+
+	p.Brand = req.Brand
+	p.Tags = req.Tags
+	p.ImageURLs = req.ImageURLs
+	p.Weight = req.Weight
+
 	if req.IsActive != nil {
 		p.IsActive = *req.IsActive
 	}

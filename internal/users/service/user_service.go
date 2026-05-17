@@ -106,18 +106,10 @@ func (s *userServiceImpl) UpdateUser(ctx context.Context, id uint, req model.Upd
 		return nil, apperror.MapGORMErrorWithMessage(err, fmt.Sprintf("user %d not found", id))
 	}
 
-	if req.FirstName != "" {
-		user.FirstName = req.FirstName
-	}
-	if req.LastName != "" {
-		user.LastName = req.LastName
-	}
-	if req.Phone != "" {
-		user.Phone = req.Phone
-	}
-	if req.Avatar != "" {
-		user.Avatar = req.Avatar
-	}
+	user.FirstName = req.FirstName
+	user.LastName = req.LastName
+	user.Phone = req.Phone
+	user.Avatar = req.Avatar
 
 	if err := s.repo.Save(ctx, user); err != nil {
 		s.logger.Error("update user: persist", zap.Error(err))

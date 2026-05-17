@@ -49,25 +49,25 @@ func (Address) TableName() string { return "addresses" }
 
 // CreateUserRequest is the input DTO for user registration.
 type CreateUserRequest struct {
-	FirstName string `json:"first_name" binding:"required,min=1,max=100"`
-	LastName  string `json:"last_name"  binding:"required,min=1,max=100"`
-	Email     string `json:"email"      binding:"required,email"`
-	Password  string `json:"password"   binding:"required,min=8"`
+	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
+	Email     string `json:"email"`
+	Password  string `json:"password"`
 	Phone     string `json:"phone"`
-	Role      string `json:"role"       binding:"omitempty,oneof=ADMIN CUSTOMER SELLER"`
+	Role      string `json:"role"`
 }
 
 // UpdateUserRequest is the input DTO for profile updates.
 type UpdateUserRequest struct {
-	FirstName string `json:"first_name" binding:"omitempty,min=1,max=100"`
-	LastName  string `json:"last_name"  binding:"omitempty,min=1,max=100"`
+	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
 	Phone     string `json:"phone"`
 	Avatar    string `json:"avatar"`
 }
 
 // UpdateUserRoleRequest is used by ADMINs to change user privileges.
 type UpdateUserRoleRequest struct {
-	Role string `json:"role" binding:"required,oneof=ADMIN CUSTOMER SELLER"`
+	Role string `json:"role"`
 }
 
 // UserResponse is the output DTO for user data (password excluded).
@@ -86,11 +86,11 @@ type UserResponse struct {
 
 // ListUsersQuery holds list/filter/sort/pagination params.
 type ListUsersQuery struct {
-	PageToken *string `form:"page_token"`
-	PageSize  *int    `form:"page_size"`
-	SortField *string `form:"sort_field"`
-	SortOrder *string `form:"sort_order"`
-	Role      *string `form:"role"`
-	IsActive  *bool   `form:"is_active"`
-	Search    *string `form:"search"`
+	PageToken *string `json:"page_token"`
+	PageSize  *int    `json:"page_size"`
+	SortField *string `json:"sort_field"`
+	SortOrder *string `json:"sort_order"`
+	Role      *string `json:"role"`
+	IsActive  *bool   `json:"is_active"`
+	Search    *string `json:"search"`
 }

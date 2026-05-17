@@ -1,18 +1,15 @@
 package handler
 
 import (
-	"bytes"
-	"encoding/json"
-	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/ecommerce/backend/internal/inventory/model"
+	"github.com/ecommerce/backend/internal/inventory/server"
 	"github.com/ecommerce/backend/internal/inventory/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
-	"go.uber.org/zap"
 )
 
 func TestInventoryHandler_SetStock(t *testing.T) {
@@ -21,8 +18,7 @@ func TestInventoryHandler_SetStock(t *testing.T) {
 	defer ctrl.Finish()
 
 	mockSvc := service.NewMockInventoryService(ctrl)
-	logger := zap.NewNop()
-	h := NewInventoryHandler(mockSvc, logger)
+	h := NewInventoryHandler(mockSvc)
 
 	t.Run("successful set stock", func(t *testing.T) {
 		req := model.SetStockRequest{
@@ -39,15 +35,22 @@ func TestInventoryHandler_SetStock(t *testing.T) {
 
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
+		c.Set("user_id", uint(1))
+		c.Set("user_role", "ADMIN")
 
-		jsonBytes, _ := json.Marshal(req)
-		c.Request, _ = http.NewRequest("POST", "/api/v1/inventory/set", bytes.NewBuffer(jsonBytes))
-		c.Request.Header.Set("Content-Type", "application/json")
+		reqObject := server.PostApiV1InventorySetRequestObject{
+			Body: &server.PostApiV1InventorySetJSONRequestBody{
+				ProductId:      1,
+				QuantityOnHand: 100,
+			},
+		}
 
-		h.SetStock(c)
+		res, err := h.PostApiV1InventorySet(c, reqObject)
+		assert.NoError(t, err)
 
-		assert.Equal(t, http.StatusOK, w.Code)
-		assert.Contains(t, w.Body.String(), "\"quantity_on_hand\":100")
+		jsonRes, ok := res.(server.PostApiV1InventorySet200JSONResponse)
+		assert.True(t, ok)
+		assert.Equal(t, int64(1), jsonRes.Id)
 	})
 }
 
@@ -57,8 +60,7 @@ func TestInventoryHandler_GetByProduct(t *testing.T) {
 	defer ctrl.Finish()
 
 	mockSvc := service.NewMockInventoryService(ctrl)
-	logger := zap.NewNop()
-	h := NewInventoryHandler(mockSvc, logger)
+	h := NewInventoryHandler(mockSvc)
 
 	t.Run("successful get by product", func(t *testing.T) {
 		productID := uint(1)
@@ -72,13 +74,18 @@ func TestInventoryHandler_GetByProduct(t *testing.T) {
 
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
+		c.Set("user_id", uint(1))
+		c.Set("user_role", "ADMIN")
 
-		c.Params = []gin.Param{{Key: "productId", Value: "1"}}
-		c.Request, _ = http.NewRequest("GET", "/api/v1/inventory/product/1", nil)
+		reqObject := server.GetApiV1InventoryProductProductIdRequestObject{
+			ProductId: 1,
+		}
 
-		h.GetByProduct(c)
+		res, err := h.GetApiV1InventoryProductProductId(c, reqObject)
+		assert.NoError(t, err)
 
-		assert.Equal(t, http.StatusOK, w.Code)
-		assert.Contains(t, w.Body.String(), "\"product_id\":1")
+		jsonRes, ok := res.(server.GetApiV1InventoryProductProductId200JSONResponse)
+		assert.True(t, ok)
+		assert.Equal(t, int64(1), jsonRes.ProductId)
 	})
 }

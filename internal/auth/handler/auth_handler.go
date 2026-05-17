@@ -1,76 +1,166 @@
-// Package handler provides HTTP handlers for the auth module.
 package handler
 
 import (
+	"context"
+	"errors"
+
 	"github.com/ecommerce/backend/internal/auth/model"
+	"github.com/ecommerce/backend/internal/auth/server"
 	"github.com/ecommerce/backend/internal/auth/service"
-	"github.com/ecommerce/backend/internal/common/response"
-	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
+	"github.com/ecommerce/backend/internal/common/apperror"
 )
 
-// AuthHandler groups POST /auth/* endpoints.
 type AuthHandler struct {
 	service service.AuthService
-	logger  *zap.Logger
 }
 
-// NewAuthHandler constructs an AuthHandler.
-func NewAuthHandler(svc service.AuthService, logger *zap.Logger) *AuthHandler {
-	return &AuthHandler{service: svc, logger: logger}
+func NewAuthHandler(svc service.AuthService) *AuthHandler {
+	return &AuthHandler{service: svc}
 }
 
-// RegisterRoutes wires the handler into the given router group.
-func (h *AuthHandler) RegisterRoutes(rg *gin.RouterGroup) {
-	auth := rg.Group("/auth")
-	{
-		auth.POST("/register", h.Register)
-		auth.POST("/login", h.Login)
-		auth.POST("/refresh", h.RefreshToken)
-	}
-}
-
-func (h *AuthHandler) Register(c *gin.Context) {
-	var req model.RegisterRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
+// Login
+// (POST /api/v1/auth/login)
+func (h *AuthHandler) PostApiV1AuthLogin(ctx context.Context, request server.PostApiV1AuthLoginRequestObject) (server.PostApiV1AuthLoginResponseObject, error) {
+	if request.Body == nil {
+		return server.PostApiV1AuthLogin400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: ptr("BAD_REQUEST"),
+				Message:   ptr("request body is required"),
+			},
+		}, nil
 	}
 
-	tokens, err := h.service.Register(c.Request.Context(), req)
+	req := model.LoginRequest{
+		Email:    string(request.Body.Email),
+		Password: request.Body.Password,
+	}
+
+	tokens, err := h.service.Login(ctx, req)
 	if err != nil {
-		response.Error(c, err)
-		return
+		errorCode, msg := mapError(err)
+		var appErr apperror.AppError
+		if errors.As(err, &appErr) && appErr.StatusCode() == 401 {
+			return server.PostApiV1AuthLogin401JSONResponse{
+				ErrorCode: errorCode,
+				Message:   msg,
+			}, nil
+		}
+		return server.PostApiV1AuthLogin400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: errorCode,
+				Message:   msg,
+			},
+		}, nil
 	}
-	response.Created(c, tokens)
+
+	return server.PostApiV1AuthLogin200JSONResponse{
+		TokenResponseJSONResponse: server.TokenResponseJSONResponse{
+			AccessToken:  tokens.AccessToken,
+			ExpiresIn:    tokens.ExpiresIn,
+			RefreshToken: tokens.RefreshToken,
+		},
+	}, nil
 }
 
-func (h *AuthHandler) Login(c *gin.Context) {
-	var req model.LoginRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
+// Refresh token
+// (POST /api/v1/auth/refresh)
+func (h *AuthHandler) PostApiV1AuthRefresh(ctx context.Context, request server.PostApiV1AuthRefreshRequestObject) (server.PostApiV1AuthRefreshResponseObject, error) {
+	if request.Body == nil {
+		return server.PostApiV1AuthRefresh400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: ptr("BAD_REQUEST"),
+				Message:   ptr("request body is required"),
+			},
+		}, nil
 	}
 
-	tokens, err := h.service.Login(c.Request.Context(), req)
+	tokens, err := h.service.RefreshToken(ctx, request.Body.RefreshToken)
 	if err != nil {
-		response.Error(c, err)
-		return
+		errorCode, msg := mapError(err)
+		var appErr apperror.AppError
+		if errors.As(err, &appErr) && appErr.StatusCode() == 401 {
+			return server.PostApiV1AuthRefresh401JSONResponse{
+				ErrorCode: errorCode,
+				Message:   msg,
+			}, nil
+		}
+		return server.PostApiV1AuthRefresh400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: errorCode,
+				Message:   msg,
+			},
+		}, nil
 	}
-	response.OK(c, tokens)
+
+	return server.PostApiV1AuthRefresh200JSONResponse{
+		TokenResponseJSONResponse: server.TokenResponseJSONResponse{
+			AccessToken:  tokens.AccessToken,
+			ExpiresIn:    tokens.ExpiresIn,
+			RefreshToken: tokens.RefreshToken,
+		},
+	}, nil
 }
 
-func (h *AuthHandler) RefreshToken(c *gin.Context) {
-	var req model.RefreshRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
+// Register a new user
+// (POST /api/v1/auth/register)
+func (h *AuthHandler) PostApiV1AuthRegister(ctx context.Context, request server.PostApiV1AuthRegisterRequestObject) (server.PostApiV1AuthRegisterResponseObject, error) {
+	if request.Body == nil {
+		return server.PostApiV1AuthRegister400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: ptr("BAD_REQUEST"),
+				Message:   ptr("request body is required"),
+			},
+		}, nil
 	}
 
-	tokens, err := h.service.RefreshToken(c.Request.Context(), req.RefreshToken)
-	if err != nil {
-		response.Error(c, err)
-		return
+	var phone string
+	if request.Body.Phone != nil {
+		phone = *request.Body.Phone
 	}
-	response.OK(c, tokens)
+
+	req := model.RegisterRequest{
+		FirstName: request.Body.FirstName,
+		LastName:  request.Body.LastName,
+		Email:     string(request.Body.Email),
+		Password:  request.Body.Password,
+		Phone:     phone,
+	}
+
+	tokens, err := h.service.Register(ctx, req)
+	if err != nil {
+		errorCode, msg := mapError(err)
+		var appErr apperror.AppError
+		if errors.As(err, &appErr) && appErr.StatusCode() == 409 {
+			return server.PostApiV1AuthRegister409JSONResponse{
+				ErrorCode: errorCode,
+				Message:   msg,
+			}, nil
+		}
+		return server.PostApiV1AuthRegister400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: errorCode,
+				Message:   msg,
+			},
+		}, nil
+	}
+
+	return server.PostApiV1AuthRegister201JSONResponse{
+		TokenResponseJSONResponse: server.TokenResponseJSONResponse{
+			AccessToken:  tokens.AccessToken,
+			ExpiresIn:    tokens.ExpiresIn,
+			RefreshToken: tokens.RefreshToken,
+		},
+	}, nil
+}
+
+func ptr[T any](v T) *T {
+	return &v
+}
+
+func mapError(err error) (errorCode *string, message *string) {
+	var appErr apperror.AppError
+	if errors.As(err, &appErr) {
+		return ptr("ERROR"), ptr(appErr.Error())
+	}
+	return ptr("INTERNAL_ERROR"), ptr("internal server error")
 }

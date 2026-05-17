@@ -1,0 +1,100 @@
+version: "3"
+
+tasks:
+  generate:
+    desc: "Generate all modules"
+    deps:
+      - generate:auth
+      - generate:users
+      - generate:products
+      - generate:categories
+      - generate:orders
+      - generate:cart
+      - generate:payments
+      - generate:inventory
+
+  generate:auth:
+    desc: "Generate auth server stubs from OpenAPI spec"
+    cmds:
+      - mkdir -p internal/auth/server
+      - oapi-codegen -config config/auth/codegen/models.yml api/auth/openapi.yml
+      - oapi-codegen -config config/auth/codegen/server.yml api/auth/openapi.yml
+
+  generate:users:
+    desc: "Generate users server stubs from OpenAPI spec"
+    cmds:
+      - mkdir -p internal/users/server
+      - oapi-codegen -config config/users/codegen/models.yml api/users/openapi.yml
+      - oapi-codegen -config config/users/codegen/server.yml api/users/openapi.yml
+
+  generate:products:
+    desc: "Generate products server stubs from OpenAPI spec"
+    cmds:
+      - mkdir -p internal/products/server
+      - oapi-codegen -config config/products/codegen/models.yml api/products/openapi.yml
+      - oapi-codegen -config config/products/codegen/server.yml api/products/openapi.yml
+
+  generate:categories:
+    desc: "Generate categories server stubs from OpenAPI spec"
+    cmds:
+      - mkdir -p internal/categories/server
+      - oapi-codegen -config config/categories/codegen/models.yml api/categories/openapi.yml
+      - oapi-codegen -config config/categories/codegen/server.yml api/categories/openapi.yml
+
+  generate:orders:
+    desc: "Generate orders server stubs from OpenAPI spec"
+    cmds:
+      - mkdir -p internal/orders/server
+      - oapi-codegen -config config/orders/codegen/models.yml api/orders/openapi.yml
+      - oapi-codegen -config config/orders/codegen/server.yml api/orders/openapi.yml
+
+  generate:cart:
+    desc: "Generate cart server stubs from OpenAPI spec"
+    cmds:
+      - mkdir -p internal/cart/server
+      - oapi-codegen -config config/cart/codegen/models.yml api/cart/openapi.yml
+      - oapi-codegen -config config/cart/codegen/server.yml api/cart/openapi.yml
+
+  generate:payments:
+    desc: "Generate payments server stubs from OpenAPI spec"
+    cmds:
+      - mkdir -p internal/payments/server
+      - oapi-codegen -config config/payments/codegen/models.yml api/payments/openapi.yml
+      - oapi-codegen -config config/payments/codegen/server.yml api/payments/openapi.yml
+
+  generate:inventory:
+    desc: "Generate inventory server stubs from OpenAPI spec"
+    cmds:
+      - mkdir -p internal/inventory/server
+      - oapi-codegen -config config/inventory/codegen/models.yml api/inventory/openapi.yml
+      - oapi-codegen -config config/inventory/codegen/server.yml api/inventory/openapi.yml
+
+  build:
+    desc: "Build the application"
+    cmds:
+      - go build -o bin/server ./cmd/server
+
+  run:
+    desc: "Run the application"
+    cmds:
+      - go run ./cmd/server
+
+  test:
+    desc: "Run all tests"
+    cmds:
+      - go test ./...
+
+  test:integration:
+    desc: "Run integration tests"
+    cmds:
+      - go test -tags=integration ./...
+
+  lint:
+    desc: "Run linter"
+    cmds:
+      - golangci-lint run ./...
+
+  tidy:
+    desc: "Tidy go modules"
+    cmds:
+      - go mod tidy

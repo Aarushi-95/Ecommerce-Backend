@@ -1,18 +1,15 @@
 package handler
 
 import (
-	"bytes"
-	"encoding/json"
-	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/ecommerce/backend/internal/categories/model"
+	"github.com/ecommerce/backend/internal/categories/server"
 	"github.com/ecommerce/backend/internal/categories/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
-	"go.uber.org/zap"
 )
 
 func TestCategoryHandler_CreateCategory(t *testing.T) {
@@ -21,8 +18,7 @@ func TestCategoryHandler_CreateCategory(t *testing.T) {
 	defer ctrl.Finish()
 
 	mockSvc := service.NewMockCategoryService(ctrl)
-	logger := zap.NewNop()
-	h := NewCategoryHandler(mockSvc, logger)
+	h := NewCategoryHandler(mockSvc)
 
 	t.Run("successful create category", func(t *testing.T) {
 		req := model.CreateCategoryRequest{
@@ -38,15 +34,22 @@ func TestCategoryHandler_CreateCategory(t *testing.T) {
 
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
+		c.Set("user_id", uint(1))
+		c.Set("user_role", "ADMIN")
 
-		jsonBytes, _ := json.Marshal(req)
-		c.Request, _ = http.NewRequest("POST", "/api/v1/categories", bytes.NewBuffer(jsonBytes))
-		c.Request.Header.Set("Content-Type", "application/json")
+		reqObject := server.PostApiV1CategoriesRequestObject{
+			Body: &server.PostApiV1CategoriesJSONRequestBody{
+				Name: "Electronics",
+				Slug: "electronics",
+			},
+		}
 
-		h.CreateCategory(c)
+		res, err := h.PostApiV1Categories(c, reqObject)
+		assert.NoError(t, err)
 
-		assert.Equal(t, http.StatusCreated, w.Code)
-		assert.Contains(t, w.Body.String(), "Electronics")
+		jsonRes, ok := res.(server.PostApiV1Categories201JSONResponse)
+		assert.True(t, ok)
+		assert.Equal(t, int64(1), jsonRes.Id)
 	})
 }
 
@@ -56,8 +59,7 @@ func TestCategoryHandler_GetCategory(t *testing.T) {
 	defer ctrl.Finish()
 
 	mockSvc := service.NewMockCategoryService(ctrl)
-	logger := zap.NewNop()
-	h := NewCategoryHandler(mockSvc, logger)
+	h := NewCategoryHandler(mockSvc)
 
 	t.Run("successful get category", func(t *testing.T) {
 		categoryID := uint(1)
@@ -71,12 +73,15 @@ func TestCategoryHandler_GetCategory(t *testing.T) {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 
-		c.Params = []gin.Param{{Key: "id", Value: "1"}}
-		c.Request, _ = http.NewRequest("GET", "/api/v1/categories/1", nil)
+		reqObject := server.GetApiV1CategoriesIdRequestObject{
+			Id: 1,
+		}
 
-		h.GetCategory(c)
+		res, err := h.GetApiV1CategoriesId(c, reqObject)
+		assert.NoError(t, err)
 
-		assert.Equal(t, http.StatusOK, w.Code)
-		assert.Contains(t, w.Body.String(), "Electronics")
+		jsonRes, ok := res.(server.GetApiV1CategoriesId200JSONResponse)
+		assert.True(t, ok)
+		assert.Equal(t, "Electronics", jsonRes.Name)
 	})
 }

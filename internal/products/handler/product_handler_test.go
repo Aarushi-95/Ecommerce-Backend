@@ -1,18 +1,15 @@
 package handler
 
 import (
-	"bytes"
-	"encoding/json"
-	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/ecommerce/backend/internal/products/model"
+	"github.com/ecommerce/backend/internal/products/server"
 	"github.com/ecommerce/backend/internal/products/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
-	"go.uber.org/zap"
 )
 
 func TestProductHandler_CreateProduct(t *testing.T) {
@@ -21,8 +18,7 @@ func TestProductHandler_CreateProduct(t *testing.T) {
 	defer ctrl.Finish()
 
 	mockSvc := service.NewMockProductService(ctrl)
-	logger := zap.NewNop()
-	h := NewProductHandler(mockSvc, logger)
+	h := NewProductHandler(mockSvc)
 
 	t.Run("successful create product", func(t *testing.T) {
 		sellerID := uint(1)
@@ -45,15 +41,25 @@ func TestProductHandler_CreateProduct(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 
 		c.Set("user_id", sellerID)
+		c.Set("user_role", "SELLER")
 
-		jsonBytes, _ := json.Marshal(req)
-		c.Request, _ = http.NewRequest("POST", "/api/v1/products", bytes.NewBuffer(jsonBytes))
-		c.Request.Header.Set("Content-Type", "application/json")
+		catID := int64(1)
+		reqObject := server.PostApiV1ProductsRequestObject{
+			Body: &server.PostApiV1ProductsJSONRequestBody{
+				Name:       "Sony PS5",
+				Slug:       "sony-ps5",
+				Price:      499.99,
+				Sku:        "SONY-PS5-001",
+				CategoryId: &catID,
+			},
+		}
 
-		h.CreateProduct(c)
+		res, err := h.PostApiV1Products(c, reqObject)
+		assert.NoError(t, err)
 
-		assert.Equal(t, http.StatusCreated, w.Code)
-		assert.Contains(t, w.Body.String(), "Sony PS5")
+		jsonRes, ok := res.(server.PostApiV1Products201JSONResponse)
+		assert.True(t, ok)
+		assert.Equal(t, int64(1), jsonRes.Id)
 	})
 }
 
@@ -63,8 +69,7 @@ func TestProductHandler_GetProduct(t *testing.T) {
 	defer ctrl.Finish()
 
 	mockSvc := service.NewMockProductService(ctrl)
-	logger := zap.NewNop()
-	h := NewProductHandler(mockSvc, logger)
+	h := NewProductHandler(mockSvc)
 
 	t.Run("successful get product", func(t *testing.T) {
 		productID := uint(1)
@@ -78,12 +83,15 @@ func TestProductHandler_GetProduct(t *testing.T) {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 
-		c.Params = []gin.Param{{Key: "id", Value: "1"}}
-		c.Request, _ = http.NewRequest("GET", "/api/v1/products/1", nil)
+		reqObject := server.GetApiV1ProductsIdRequestObject{
+			Id: 1,
+		}
 
-		h.GetProduct(c)
+		res, err := h.GetApiV1ProductsId(c, reqObject)
+		assert.NoError(t, err)
 
-		assert.Equal(t, http.StatusOK, w.Code)
-		assert.Contains(t, w.Body.String(), "Sony PS5")
+		jsonRes, ok := res.(server.GetApiV1ProductsId200JSONResponse)
+		assert.True(t, ok)
+		assert.Equal(t, int64(1), jsonRes.Id)
 	})
 }

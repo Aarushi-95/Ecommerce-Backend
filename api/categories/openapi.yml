@@ -1,123 +1,97 @@
 openapi: "3.0.3"
 info:
-  title: "Categories API"
+  title: "ECommerce Categories API"
+  description: "Provides operations for hierarchical product category management."
   version: "1.0.0"
-  description: "Hierarchical product category management."
+
 security:
   - Scopes: []
   - Roles: []
-servers:
-  - url: http://localhost:8080/api/v1
-
-components:
-  securitySchemes:
-    BearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: JWT token obtained from /auth/login or /auth/register.
-    Scopes:
-      type: oauth2
-      flows:
-        clientCredentials:
-          tokenUrl: /api/v1/auth/token
-          scopes:
-            read:all: "Read access"
-            write:all: "Write access"
-    Roles:
-      type: apiKey
-      in: header
-      name: X-User-Role
-      description: "RBAC role documentation. Allowed values: ADMIN, CUSTOMER, SELLER."
-  schemas:
-    Envelope:
-      type: object
-      properties:
-        success: { type: boolean }
-        data: { type: object }
-        error: { $ref: "#/components/schemas/ErrorBody" }
-        meta: { type: object }
-    ErrorBody:
-      type: object
-      properties:
-        code: { type: integer }
-        message: { type: string }
-    CreateCategoryRequest:
-      type: object
-      required: [name, slug]
-      properties:
-        name: { type: string, minLength: 1 }
-        slug: { type: string, minLength: 1 }
-        description: { type: string }
-        image_url: { type: string }
-        parent_id: { type: integer, nullable: true }
-        sort_order: { type: integer }
-    UpdateCategoryRequest:
-      type: object
-      properties:
-        name: { type: string }
-        description: { type: string }
-        image_url: { type: string }
-        is_active: { type: boolean }
-        sort_order: { type: integer }
-  responses:
-    ErrorResponse:
-      description: Error response
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Envelope"
 
 paths:
-  /categories:
+  /api/v1/categories:
     get:
-      tags: [Categories]
-      summary: "List all categories"
-      description: "Returns a paginated list of active categories. Public endpoint."
+      tags:
+        - Categories
+      summary: List Categories
+      description: |
+        Returns a paginated, filterable list of categories.
+        Supported sort fields listed below.
+        ```json
+        ["id", "name", "sort_order", "created_at"]
+        ```
+        Supported filter fields listed below.
+        ```json
+        ["id", "parent_id", "is_active"]
+        ```
       security:
-        - Scopes: ["read:all"]
-        - Roles: []
+        - Scopes: ["read:all", "read:categories"]
+        - Roles: ["Admin", "Customer", "Seller"]
       parameters:
-        - name: page_size
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
-        - name: page_token
-          in: query
-          schema: { type: string }
-      responses:
-        "200":
-          description: "Paginated list of categories"
+        - name: "filters"
+          description: |
+            Return categories that match the supported filters listed below.
+            ```json
+            ["id", "parent_id", "is_active"]
+          in: "query"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Envelope"
+                $ref: "#/components/schemas/CategoryFilter"
+        - name: "sortBy"
+          description: |
+            Return categories sorted by the specified field and order. Supported fields listed below.
+            ```json
+            ["id", "name", "sort_order", "created_at"]
+          in: "query"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sort"
+        - name: "pageSize"
+          description: "Number of categories to return per page. Must be a multiple of 10. Default value is 10, maximum value is 100. Exclusive with pageToken."
+          in: "query"
+          schema:
+            type: "integer"
+            multipleOf: 10
+            maximum: 100
+            minimum: 10
+        - name: "pageToken"
+          description: "Which page of results to return. Exclusive with pageSize."
+          in: "query"
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "List of Categories"
+          $ref: "#/components/responses/CategoryListResponse"
+        "400":
+          description: "Invalid"
+          $ref: "#/components/responses/ErrorResponse"
         "500":
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
     post:
-      tags: [Categories]
-      summary: "Create a new category"
-      description: "Create a product category. ADMIN only."
+      tags:
+        - Categories
+      summary: Create a Category
+      description: Create a new product category. Admin only.
       security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "ADMIN",
-            ]
+        - Scopes: ["write:all", "write:categories"]
+        - Roles: ["Admin"]
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateCategoryRequest"
+        $ref: "#/components/requestBodies/CreateCategoryRequest"
       responses:
         "201":
-          description: "Category created successfully"
+          description: "Created"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Envelope"
+                $ref: "#/components/schemas/IdObject"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -128,45 +102,38 @@ paths:
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-  /categories/tree:
+  /api/v1/categories/tree:
     get:
-      tags: [Categories]
-      summary: "Get full category tree"
-      description: "Returns all categories structured as a nested tree. Public endpoint."
+      tags:
+        - Categories
+      summary: Get Category Tree
+      description: Returns all active categories structured as a nested tree. Public endpoint.
       security:
-        - Scopes: ["read:all"]
-        - Roles: []
+        - Scopes: ["read:all", "read:categories"]
+        - Roles: ["Admin", "Customer", "Seller"]
       responses:
         "200":
           description: "Category tree"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          $ref: "#/components/responses/CategoryTreeResponse"
         "500":
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-  /categories/{id}:
+  /api/v1/categories/{id}:
     get:
-      tags: [Categories]
-      summary: "Get category by ID"
-      description: "Retrieve a single category by its ID. Public endpoint."
+      tags:
+        - Categories
+      summary: Get Category by ID
+      description: Retrieve a single category by its ID. Public endpoint.
       security:
-        - Scopes: ["read:all"]
-        - Roles: []
+        - Scopes: ["read:all", "read:categories"]
+        - Roles: ["Admin", "Customer", "Seller"]
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: "#/components/parameters/Id"
       responses:
         "200":
           description: "Category found"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          $ref: "#/components/responses/CategoryResponse"
         "404":
           description: "Not Found"
           $ref: "#/components/responses/ErrorResponse"
@@ -174,34 +141,24 @@ paths:
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-    put:
-      tags: [Categories]
-      summary: "Update category"
-      description: "Update a product category. ADMIN only."
+    patch:
+      tags:
+        - Categories
+      summary: Update Category
+      description: Update a product category. Admin only.
       security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "ADMIN",
-            ]
+        - Scopes: ["write:all", "write:categories"]
+        - Roles: ["Admin"]
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: "#/components/parameters/Id"
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateCategoryRequest"
+        $ref: "#/components/requestBodies/UpdateCategoryRequest"
       responses:
         "200":
-          description: "Category updated successfully"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          description: "Updated"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -216,23 +173,18 @@ paths:
           $ref: "#/components/responses/ErrorResponse"
 
     delete:
-      tags: [Categories]
-      summary: "Delete category"
-      description: "Soft-delete a category. ADMIN only."
+      tags:
+        - Categories
+      summary: Delete Category
+      description: Soft-delete a category. Admin only.
       security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "ADMIN",
-            ]
+        - Scopes: ["write:all", "write:categories"]
+        - Roles: ["Admin"]
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: "#/components/parameters/Id"
       responses:
-        "204":
-          description: "Category deleted"
+        "200":
+          description: "Deleted"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -246,29 +198,341 @@ paths:
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-  /categories/slug/{slug}:
+  /api/v1/categories/slug/{slug}:
     get:
-      tags: [Categories]
-      summary: "Get category by slug"
-      description: "Retrieve a single category by its slug. Public endpoint."
+      tags:
+        - Categories
+      summary: Get Category by Slug
+      description: Retrieve a single category by its URL slug. Public endpoint.
       security:
-        - Scopes: ["read:all"]
-        - Roles: []
+        - Scopes: ["read:all", "read:categories"]
+        - Roles: ["Admin", "Customer", "Seller"]
       parameters:
-        - name: slug
-          in: path
-          required: true
-          schema: { type: string }
+        - $ref: "#/components/parameters/Slug"
       responses:
         "200":
           description: "Category found"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          $ref: "#/components/responses/CategoryResponse"
         "404":
           description: "Not Found"
           $ref: "#/components/responses/ErrorResponse"
         "500":
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
+
+components:
+  securitySchemes:
+    Scopes:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: "${AUTH_TOKEN_URL}"
+          scopes:
+            read:all: "Read access to all resources"
+            write:all: "Write access to all resources"
+            read:categories: "Read Categories"
+            write:categories: "Full access to Categories"
+    Roles:
+      type: apiKey
+      in: header
+      name: X-JWT-Token
+
+  parameters:
+    Id:
+      name: "id"
+      in: "path"
+      description: "ID of the Category"
+      required: true
+      schema:
+        type: integer
+        format: int64
+    Slug:
+      name: "slug"
+      in: "path"
+      description: "URL slug of the Category"
+      required: true
+      schema:
+        type: string
+        minLength: 1
+
+  schemas:
+    IdObject:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+      required:
+        - id
+
+    CategoryResponse:
+      type: object
+      description: "Category details"
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+          nullable: true
+        image_url:
+          type: string
+          nullable: true
+        parent_id:
+          type: integer
+          format: int64
+          nullable: true
+        sort_order:
+          type: integer
+          nullable: true
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - slug
+        - is_active
+        - created_at
+        - updated_at
+
+    CreateCategoryRequest:
+      type: object
+      description: "New category payload"
+      properties:
+        name:
+          type: string
+          minLength: 1
+        slug:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          nullable: true
+        image_url:
+          type: string
+          nullable: true
+        parent_id:
+          type: integer
+          format: int64
+          nullable: true
+        sort_order:
+          type: integer
+          nullable: true
+      required:
+        - name
+        - slug
+
+    UpdateCategoryRequest:
+      type: object
+      description: "Fields to update on the category. All fields are optional."
+      properties:
+        name:
+          type: string
+          minLength: 1
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        image_url:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
+          nullable: true
+        sort_order:
+          type: integer
+          nullable: true
+
+    PaginationInfo:
+      type: object
+      properties:
+        pageSize:
+          type: integer
+        totalCountApprox:
+          type: integer
+        pageTokens:
+          type: array
+          items:
+            type: string
+            minLength: 1
+
+    Sort:
+      type: object
+      description: "Specifies the field and direction to sort results by."
+      properties:
+        field:
+          type: string
+          minLength: 1
+          description: "The field to sort by"
+          default: "id"
+          enum:
+            - id
+            - name
+            - sort_order
+            - created_at
+        order:
+          type: string
+          minLength: 1
+          description: "Sorting order"
+          enum:
+            - DESC
+            - ASC
+          default: DESC
+      required:
+        - field
+        - order
+
+    CategoryFilter:
+      type: array
+      items:
+        $ref: "#/components/schemas/Filter"
+
+    Filter:
+      type: object
+      description: "A filter definition. Use oneOf sub-types to express the filter condition."
+      properties:
+        field:
+          type: string
+          minLength: 1
+          enum:
+            - id
+            - parent_id
+            - is_active
+      oneOf:
+        - $ref: "#/components/schemas/IsFilter"
+        - $ref: "#/components/schemas/IsNotFilter"
+        - $ref: "#/components/schemas/IsNullFilter"
+
+    IsFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [is]
+        field:
+          type: string
+          minLength: 1
+        value:
+          oneOf:
+            - type: array
+              items:
+                type: number
+              minItems: 1
+            - type: array
+              items:
+                type: string
+              minItems: 1
+      required:
+        - type
+        - field
+        - value
+      description: "Checks if a field equals the specified value."
+
+    IsNotFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [isNot]
+        field:
+          type: string
+          minLength: 1
+        value:
+          oneOf:
+            - type: array
+              items:
+                type: number
+              minItems: 1
+            - type: array
+              items:
+                type: string
+              minItems: 1
+      required:
+        - type
+        - field
+        - value
+      description: "Checks if a field does NOT equal the specified value."
+
+    IsNullFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [isNull]
+        field:
+          type: string
+          minLength: 1
+      required:
+        - type
+        - field
+      description: "Checks if a field is null."
+
+  requestBodies:
+    CreateCategoryRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/CreateCategoryRequest"
+    UpdateCategoryRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/UpdateCategoryRequest"
+
+  responses:
+    CategoryResponse:
+      description: "Category"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/CategoryResponse"
+    CategoryListResponse:
+      description: "Category List"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CategoryResponse"
+              paginationInfo:
+                $ref: "#/components/schemas/PaginationInfo"
+    CategoryTreeResponse:
+      description: "Nested Category Tree"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CategoryResponse"
+    ErrorResponse:
+      description: "Error Response"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              errorCode:
+                type: string
+              message:
+                type: string

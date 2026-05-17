@@ -1,0 +1,4 @@
+package: server
+output: internal/products/server/models.go
+generate:
+  models: true

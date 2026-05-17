@@ -36,7 +36,10 @@ func NewInventoryRepository(db *gorm.DB, logger *zap.Logger) InventoryRepository
 func (r *inventoryRepositoryImpl) FindByProductID(ctx context.Context, productID uint) (*model.Inventory, error) {
 	var inv model.Inventory
 	err := r.GetDB(ctx).WithContext(ctx).Where("product_id = ?", productID).First(&inv).Error
-	return &inv, err
+	if err != nil {
+		return nil, err
+	}
+	return &inv, nil
 }
 
 func (r *inventoryRepositoryImpl) ListInventory(ctx context.Context, filter string, pageSize *int, cursorIDs []int64, sortBy types.SortBy) ([]model.Inventory, types.PaginationInfo, error) {

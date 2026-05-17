@@ -1,12 +1,15 @@
 package handler
 
 import (
-	"strconv"
+	"context"
+	"errors"
 
+	"github.com/ecommerce/backend/internal/cart/mapper"
 	"github.com/ecommerce/backend/internal/cart/model"
+	"github.com/ecommerce/backend/internal/cart/server"
 	"github.com/ecommerce/backend/internal/cart/service"
+	"github.com/ecommerce/backend/internal/common/apperror"
 	"github.com/ecommerce/backend/internal/common/middleware"
-	"github.com/ecommerce/backend/internal/common/response"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
@@ -20,87 +23,243 @@ func NewCartHandler(svc service.CartService, logger *zap.Logger) *CartHandler {
 	return &CartHandler{service: svc, logger: logger}
 }
 
-func (h *CartHandler) RegisterRoutes(rg *gin.RouterGroup) {
-	cart := rg.Group("/cart", middleware.AuthRequired(), middleware.RoleRequired("CUSTOMER"))
-	{
-		cart.GET("", h.GetCart)
-		cart.POST("/items", h.AddItem)
-		cart.PUT("/items/:productId", h.UpdateItem)
-		cart.DELETE("/items/:productId", h.RemoveItem)
-		cart.DELETE("", h.ClearCart)
+// GetApiV1Cart retrieves the user's shopping cart.
+func (h *CartHandler) GetApiV1Cart(ctx context.Context, request server.GetApiV1CartRequestObject) (server.GetApiV1CartResponseObject, error) {
+	ginCtx, ok := ctx.(*gin.Context)
+	if !ok {
+		return server.GetApiV1Cart500JSONResponse{
+			ErrorCode: ptr("INTERNAL_ERROR"),
+			Message:   ptr("cannot obtain gin context"),
+		}, nil
 	}
+	userID, ok := middleware.GetUserID(ginCtx)
+	if !ok {
+		return server.GetApiV1Cart401JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: ptr("UNAUTHORIZED"),
+				Message:   ptr("authentication required"),
+			},
+		}, nil
+	}
+
+	resp, err := h.service.GetCart(ctx, userID)
+	if err != nil {
+		errorCode, msg := mapError(err)
+		return server.GetApiV1Cart500JSONResponse{
+			ErrorCode: errorCode,
+			Message:   msg,
+		}, nil
+	}
+
+	return server.GetApiV1Cart200JSONResponse{
+		CartResponseJSONResponse: server.CartResponseJSONResponse(mapper.ToCartResponse(resp)),
+	}, nil
 }
 
-func (h *CartHandler) GetCart(c *gin.Context) {
-	userID, _ := middleware.GetUserID(c)
-	resp, err := h.service.GetCart(c.Request.Context(), userID)
-	if err != nil {
-		response.Error(c, err)
-		return
+// PostApiV1CartItems adds an item to the shopping cart.
+func (h *CartHandler) PostApiV1CartItems(ctx context.Context, request server.PostApiV1CartItemsRequestObject) (server.PostApiV1CartItemsResponseObject, error) {
+	ginCtx, ok := ctx.(*gin.Context)
+	if !ok {
+		return server.PostApiV1CartItems500JSONResponse{
+			ErrorCode: ptr("INTERNAL_ERROR"),
+			Message:   ptr("cannot obtain gin context"),
+		}, nil
 	}
-	response.OK(c, resp)
+	userID, ok := middleware.GetUserID(ginCtx)
+	if !ok {
+		return server.PostApiV1CartItems401JSONResponse{
+			ErrorCode: ptr("UNAUTHORIZED"),
+			Message:   ptr("authentication required"),
+		}, nil
+	}
+
+	if request.Body == nil {
+		return server.PostApiV1CartItems400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: ptr("BAD_REQUEST"),
+				Message:   ptr("request body is required"),
+			},
+		}, nil
+	}
+
+	svcReq := model.AddToCartRequest{
+		ProductID: uint(request.Body.ProductId),
+		Quantity:  request.Body.Quantity,
+	}
+
+	resp, err := h.service.AddItem(ctx, userID, svcReq)
+	if err != nil {
+		errorCode, msg := mapError(err)
+		var appErr apperror.AppError
+		if errors.As(err, &appErr) {
+			if appErr.StatusCode() == 400 {
+				return server.PostApiV1CartItems400JSONResponse{
+					ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+						ErrorCode: errorCode,
+						Message:   msg,
+					},
+				}, nil
+			}
+			if appErr.StatusCode() == 404 {
+				return server.PostApiV1CartItems404JSONResponse{
+					ErrorCode: errorCode,
+					Message:   msg,
+				}, nil
+			}
+		}
+		return server.PostApiV1CartItems500JSONResponse{
+			ErrorCode: errorCode,
+			Message:   msg,
+		}, nil
+	}
+
+	return server.PostApiV1CartItems200JSONResponse{
+		CartResponseJSONResponse: server.CartResponseJSONResponse(mapper.ToCartResponse(resp)),
+	}, nil
 }
 
-func (h *CartHandler) AddItem(c *gin.Context) {
-	userID, _ := middleware.GetUserID(c)
-	var req model.AddToCartRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
+// PatchApiV1CartItemsProductId updates the quantity of an item in the cart.
+func (h *CartHandler) PatchApiV1CartItemsProductId(ctx context.Context, request server.PatchApiV1CartItemsProductIdRequestObject) (server.PatchApiV1CartItemsProductIdResponseObject, error) {
+	ginCtx, ok := ctx.(*gin.Context)
+	if !ok {
+		return server.PatchApiV1CartItemsProductId500JSONResponse{
+			ErrorCode: ptr("INTERNAL_ERROR"),
+			Message:   ptr("cannot obtain gin context"),
+		}, nil
 	}
-	resp, err := h.service.AddItem(c.Request.Context(), userID, req)
+	userID, ok := middleware.GetUserID(ginCtx)
+	if !ok {
+		return server.PatchApiV1CartItemsProductId401JSONResponse{
+			ErrorCode: ptr("UNAUTHORIZED"),
+			Message:   ptr("authentication required"),
+		}, nil
+	}
+
+	if request.Body == nil {
+		return server.PatchApiV1CartItemsProductId400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: ptr("BAD_REQUEST"),
+				Message:   ptr("request body is required"),
+			},
+		}, nil
+	}
+
+	svcReq := model.UpdateCartItemRequest{
+		Quantity: request.Body.Quantity,
+	}
+
+	resp, err := h.service.UpdateItem(ctx, userID, uint(request.ProductId), svcReq)
 	if err != nil {
-		response.Error(c, err)
-		return
+		errorCode, msg := mapError(err)
+		var appErr apperror.AppError
+		if errors.As(err, &appErr) {
+			if appErr.StatusCode() == 400 {
+				return server.PatchApiV1CartItemsProductId400JSONResponse{
+					ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+						ErrorCode: errorCode,
+						Message:   msg,
+					},
+				}, nil
+			}
+			if appErr.StatusCode() == 404 {
+				return server.PatchApiV1CartItemsProductId404JSONResponse{
+					ErrorCode: errorCode,
+					Message:   msg,
+				}, nil
+			}
+		}
+		return server.PatchApiV1CartItemsProductId500JSONResponse{
+			ErrorCode: errorCode,
+			Message:   msg,
+		}, nil
 	}
-	response.OK(c, resp)
+
+	return server.PatchApiV1CartItemsProductId200JSONResponse{
+		CartResponseJSONResponse: server.CartResponseJSONResponse(mapper.ToCartResponse(resp)),
+	}, nil
 }
 
-func (h *CartHandler) UpdateItem(c *gin.Context) {
-	userID, _ := middleware.GetUserID(c)
-	productID, err := parseUint(c, "productId")
+// DeleteApiV1CartItemsProductId removes an item from the cart.
+func (h *CartHandler) DeleteApiV1CartItemsProductId(ctx context.Context, request server.DeleteApiV1CartItemsProductIdRequestObject) (server.DeleteApiV1CartItemsProductIdResponseObject, error) {
+	ginCtx, ok := ctx.(*gin.Context)
+	if !ok {
+		return server.DeleteApiV1CartItemsProductId500JSONResponse{
+			ErrorCode: ptr("INTERNAL_ERROR"),
+			Message:   ptr("cannot obtain gin context"),
+		}, nil
+	}
+	userID, ok := middleware.GetUserID(ginCtx)
+	if !ok {
+		return server.DeleteApiV1CartItemsProductId401JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: ptr("UNAUTHORIZED"),
+				Message:   ptr("authentication required"),
+			},
+		}, nil
+	}
+
+	resp, err := h.service.RemoveItem(ctx, userID, uint(request.ProductId))
 	if err != nil {
-		response.BadRequest(c, "invalid product id")
-		return
+		errorCode, msg := mapError(err)
+		var appErr apperror.AppError
+		if errors.As(err, &appErr) {
+			if appErr.StatusCode() == 404 {
+				return server.DeleteApiV1CartItemsProductId404JSONResponse{
+					ErrorCode: errorCode,
+					Message:   msg,
+				}, nil
+			}
+		}
+		return server.DeleteApiV1CartItemsProductId500JSONResponse{
+			ErrorCode: errorCode,
+			Message:   msg,
+		}, nil
 	}
-	var req model.UpdateCartItemRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
-	}
-	resp, err := h.service.UpdateItem(c.Request.Context(), userID, productID, req)
-	if err != nil {
-		response.Error(c, err)
-		return
-	}
-	response.OK(c, resp)
+
+	return server.DeleteApiV1CartItemsProductId200JSONResponse{
+		CartResponseJSONResponse: server.CartResponseJSONResponse(mapper.ToCartResponse(resp)),
+	}, nil
 }
 
-func (h *CartHandler) RemoveItem(c *gin.Context) {
-	userID, _ := middleware.GetUserID(c)
-	productID, err := parseUint(c, "productId")
-	if err != nil {
-		response.BadRequest(c, "invalid product id")
-		return
+// DeleteApiV1Cart clears the entire shopping cart.
+func (h *CartHandler) DeleteApiV1Cart(ctx context.Context, request server.DeleteApiV1CartRequestObject) (server.DeleteApiV1CartResponseObject, error) {
+	ginCtx, ok := ctx.(*gin.Context)
+	if !ok {
+		return server.DeleteApiV1Cart500JSONResponse{
+			ErrorCode: ptr("INTERNAL_ERROR"),
+			Message:   ptr("cannot obtain gin context"),
+		}, nil
 	}
-	resp, err := h.service.RemoveItem(c.Request.Context(), userID, productID)
-	if err != nil {
-		response.Error(c, err)
-		return
+	userID, ok := middleware.GetUserID(ginCtx)
+	if !ok {
+		return server.DeleteApiV1Cart401JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: ptr("UNAUTHORIZED"),
+				Message:   ptr("authentication required"),
+			},
+		}, nil
 	}
-	response.OK(c, resp)
+
+	err := h.service.ClearCart(ctx, userID)
+	if err != nil {
+		errorCode, msg := mapError(err)
+		return server.DeleteApiV1Cart500JSONResponse{
+			ErrorCode: errorCode,
+			Message:   msg,
+		}, nil
+	}
+
+	return server.DeleteApiV1Cart200Response{}, nil
 }
 
-func (h *CartHandler) ClearCart(c *gin.Context) {
-	userID, _ := middleware.GetUserID(c)
-	if err := h.service.ClearCart(c.Request.Context(), userID); err != nil {
-		response.Error(c, err)
-		return
-	}
-	response.NoContent(c)
+func ptr[T any](v T) *T {
+	return &v
 }
 
-func parseUint(c *gin.Context, name string) (uint, error) {
-	n, err := strconv.ParseUint(c.Param(name), 10, 64)
-	return uint(n), err
+func mapError(err error) (errorCode *string, message *string) {
+	var appErr apperror.AppError
+	if errors.As(err, &appErr) {
+		return ptr("ERROR"), ptr(appErr.Error())
+	}
+	return ptr("INTERNAL_ERROR"), ptr("internal server error")
 }

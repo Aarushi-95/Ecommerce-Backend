@@ -37,12 +37,12 @@ func (CartItem) TableName() string { return "cart_items" }
 // DTOs
 
 type AddToCartRequest struct {
-	ProductID uint `json:"product_id" binding:"required"`
-	Quantity  int  `json:"quantity"   binding:"required,gt=0"`
+	ProductID uint `json:"product_id"`
+	Quantity  int  `json:"quantity"`
 }
 
 type UpdateCartItemRequest struct {
-	Quantity int `json:"quantity" binding:"required,gt=0"`
+	Quantity int `json:"quantity"`
 }
 
 type CartItemResponse struct {

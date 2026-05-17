@@ -1,13 +1,12 @@
 package handler
 
 import (
-	"bytes"
 	"encoding/json"
-	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/ecommerce/backend/internal/users/model"
+	"github.com/ecommerce/backend/internal/users/server"
 	"github.com/ecommerce/backend/internal/users/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -35,14 +34,14 @@ func TestUserHandler_GetMe(t *testing.T) {
 
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-
 		c.Set("user_id", userID)
-		c.Request, _ = http.NewRequest("GET", "/api/v1/users/me", nil)
 
-		h.GetMe(c)
+		res, err := h.GetApiV1UsersMe(c, server.GetApiV1UsersMeRequestObject{})
+		assert.NoError(t, err)
 
-		assert.Equal(t, http.StatusOK, w.Code)
-		assert.Contains(t, w.Body.String(), "test@example.com")
+		jsonRes, ok := res.(server.GetApiV1UsersMe200JSONResponse)
+		assert.True(t, ok)
+		assert.Equal(t, "test@example.com", string(jsonRes.Email))
 	})
 }
 
@@ -65,21 +64,32 @@ func TestUserHandler_UpdateUser(t *testing.T) {
 			FirstName: "Updated",
 		}
 
+		originalUser := &model.UserResponse{
+			ID:        userID,
+			FirstName: "Original",
+		}
+		mockSvc.EXPECT().GetUserByID(gomock.Any(), userID).Return(originalUser, nil)
 		mockSvc.EXPECT().UpdateUser(gomock.Any(), userID, req).Return(resp, nil)
 
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-
 		c.Set("user_id", userID)
-		c.Params = []gin.Param{{Key: "id", Value: "1"}}
 
 		jsonBytes, _ := json.Marshal(req)
-		c.Request, _ = http.NewRequest("PUT", "/api/v1/users/1", bytes.NewBuffer(jsonBytes))
-		c.Request.Header.Set("Content-Type", "application/json")
+		c.Set("cached_request_body", jsonBytes)
 
-		h.UpdateUser(c)
+		reqObject := server.PatchApiV1UsersIdRequestObject{
+			Id: 1,
+			Body: &server.PatchApiV1UsersIdJSONRequestBody{
+				FirstName: ptr("Updated"),
+			},
+		}
 
-		assert.Equal(t, http.StatusOK, w.Code)
-		assert.Contains(t, w.Body.String(), "Updated")
+		res, err := h.PatchApiV1UsersId(c, reqObject)
+		assert.NoError(t, err)
+
+		jsonRes, ok := res.(server.PatchApiV1UsersId200JSONResponse)
+		assert.True(t, ok)
+		assert.Equal(t, "Updated", jsonRes.FirstName)
 	})
 }

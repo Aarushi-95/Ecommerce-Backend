@@ -25,8 +25,8 @@ func (Category) TableName() string { return "categories" }
 // DTOs
 
 type CreateCategoryRequest struct {
-	Name        string `json:"name"        binding:"required,min=2,max=100"`
-	Slug        string `json:"slug"        binding:"required"`
+	Name        string `json:"name"`
+	Slug        string `json:"slug"`
 	Description string `json:"description"`
 	ImageURL    string `json:"image_url"`
 	ParentID    *uint  `json:"parent_id"`
@@ -34,7 +34,7 @@ type CreateCategoryRequest struct {
 }
 
 type UpdateCategoryRequest struct {
-	Name        string `json:"name"        binding:"omitempty,min=2,max=100"`
+	Name        string `json:"name"`
 	Description string `json:"description"`
 	ImageURL    string `json:"image_url"`
 	IsActive    *bool  `json:"is_active"`
@@ -56,11 +56,11 @@ type CategoryResponse struct {
 }
 
 type ListCategoriesQuery struct {
-	PageToken *string `form:"page_token"`
-	PageSize  *int    `form:"page_size"`
-	SortField *string `form:"sort_field"`
-	SortOrder *string `form:"sort_order"`
-	IsActive  *bool   `form:"is_active"`
-	ParentID  *uint   `form:"parent_id"`
-	Search    *string `form:"search"`
+	PageToken *string `json:"page_token"`
+	PageSize  *int    `json:"page_size"`
+	SortField *string `json:"sort_field"`
+	SortOrder *string `json:"sort_order"`
+	IsActive  *bool   `json:"is_active"`
+	ParentID  *uint   `json:"parent_id"`
+	Search    *string `json:"search"`
 }

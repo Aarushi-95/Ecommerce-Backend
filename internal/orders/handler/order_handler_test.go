@@ -1,18 +1,16 @@
 package handler
 
 import (
-	"bytes"
-	"encoding/json"
-	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/ecommerce/backend/internal/common/apperror"
 	"github.com/ecommerce/backend/internal/orders/model"
+	"github.com/ecommerce/backend/internal/orders/server"
 	"github.com/ecommerce/backend/internal/orders/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
-	"go.uber.org/zap"
 )
 
 func TestOrderHandler_CreateOrder(t *testing.T) {
@@ -21,13 +19,13 @@ func TestOrderHandler_CreateOrder(t *testing.T) {
 	defer ctrl.Finish()
 
 	mockSvc := service.NewMockOrderService(ctrl)
-	logger := zap.NewNop()
-	h := NewOrderHandler(mockSvc, logger)
+	h := NewOrderHandler(mockSvc)
 
 	t.Run("successful create order", func(t *testing.T) {
 		userID := uint(1)
 		req := model.CreateOrderRequest{
 			ShippingAddress: "123 Main St",
+			Currency:        "USD",
 			Items: []model.CreateOrderItem{
 				{ProductID: 1, Quantity: 2},
 			},
@@ -42,18 +40,63 @@ func TestOrderHandler_CreateOrder(t *testing.T) {
 
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-
-		// Mock userID in context
 		c.Set("user_id", userID)
+		c.Set("user_role", "CUSTOMER")
 
-		jsonBytes, _ := json.Marshal(req)
-		c.Request, _ = http.NewRequest("POST", "/api/v1/orders", bytes.NewBuffer(jsonBytes))
-		c.Request.Header.Set("Content-Type", "application/json")
+		currency := "USD"
+		notes := ""
+		reqObject := server.PostApiV1OrdersRequestObject{
+			Body: &server.PostApiV1OrdersJSONRequestBody{
+				ShippingAddress: "123 Main St",
+				Currency:        &currency,
+				Notes:           &notes,
+				Items: []server.CreateOrderItem{
+					{ProductId: 1, Quantity: 2},
+				},
+			},
+		}
 
-		h.CreateOrder(c)
+		res, err := h.PostApiV1Orders(c, reqObject)
+		assert.NoError(t, err)
 
-		assert.Equal(t, http.StatusCreated, w.Code)
-		assert.Contains(t, w.Body.String(), "\"status\":\"PENDING\"")
+		jsonRes, ok := res.(server.PostApiV1Orders201JSONResponse)
+		assert.True(t, ok)
+		assert.Equal(t, int64(1), jsonRes.Id)
+	})
+
+	t.Run("service error - insufficient stock", func(t *testing.T) {
+		userID := uint(1)
+		req := model.CreateOrderRequest{
+			ShippingAddress: "123 Main St",
+			Currency:        "USD",
+			Items:           []model.CreateOrderItem{{ProductID: 1, Quantity: 999}},
+		}
+
+		mockSvc.EXPECT().CreateOrder(gomock.Any(), userID, req).Return(nil, apperror.NewBadRequestError("insufficient stock"))
+
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Set("user_id", userID)
+		c.Set("user_role", "CUSTOMER")
+
+		currency := "USD"
+		notes := ""
+		reqObject := server.PostApiV1OrdersRequestObject{
+			Body: &server.PostApiV1OrdersJSONRequestBody{
+				ShippingAddress: "123 Main St",
+				Currency:        &currency,
+				Notes:           &notes,
+				Items: []server.CreateOrderItem{
+					{ProductId: 1, Quantity: 999},
+				},
+			},
+		}
+
+		res, err := h.PostApiV1Orders(c, reqObject)
+		assert.NoError(t, err)
+
+		_, ok := res.(server.PostApiV1Orders400JSONResponse)
+		assert.True(t, ok)
 	})
 }
 
@@ -63,8 +106,7 @@ func TestOrderHandler_GetOrder(t *testing.T) {
 	defer ctrl.Finish()
 
 	mockSvc := service.NewMockOrderService(ctrl)
-	logger := zap.NewNop()
-	h := NewOrderHandler(mockSvc, logger)
+	h := NewOrderHandler(mockSvc)
 
 	t.Run("successful get order", func(t *testing.T) {
 		userID := uint(1)
@@ -80,16 +122,40 @@ func TestOrderHandler_GetOrder(t *testing.T) {
 
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-
 		c.Set("user_id", userID)
 		c.Set("user_role", role)
-		c.Params = []gin.Param{{Key: "id", Value: "1"}}
 
-		c.Request, _ = http.NewRequest("GET", "/api/v1/orders/1", nil)
+		reqObject := server.GetApiV1OrdersIdRequestObject{
+			Id: 1,
+		}
 
-		h.GetOrder(c)
+		res, err := h.GetApiV1OrdersId(c, reqObject)
+		assert.NoError(t, err)
 
-		assert.Equal(t, http.StatusOK, w.Code)
-		assert.Contains(t, w.Body.String(), "\"id\":1")
+		jsonRes, ok := res.(server.GetApiV1OrdersId200JSONResponse)
+		assert.True(t, ok)
+		assert.Equal(t, int64(1), jsonRes.Id)
+	})
+
+	t.Run("order not found", func(t *testing.T) {
+		userID := uint(1)
+		role := "CUSTOMER"
+
+		mockSvc.EXPECT().GetOrderByID(gomock.Any(), uint(999), userID, role).Return(nil, apperror.NewNotFoundError("order not found"))
+
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Set("user_id", userID)
+		c.Set("user_role", role)
+
+		reqObject := server.GetApiV1OrdersIdRequestObject{
+			Id: 999,
+		}
+
+		res, err := h.GetApiV1OrdersId(c, reqObject)
+		assert.NoError(t, err)
+
+		_, ok := res.(server.GetApiV1OrdersId404JSONResponse)
+		assert.True(t, ok)
 	})
 }

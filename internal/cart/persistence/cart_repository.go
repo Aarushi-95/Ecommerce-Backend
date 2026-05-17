@@ -38,13 +38,19 @@ func NewCartRepository(db *gorm.DB, logger *zap.Logger) CartRepository {
 func (r *cartRepositoryImpl) FindByUserID(ctx context.Context, userID uint) (*model.Cart, error) {
 	var cart model.Cart
 	err := r.GetDB(ctx).WithContext(ctx).Preload("Items").Preload("Items.Product").Where("user_id = ?", userID).First(&cart).Error
-	return &cart, err
+	if err != nil {
+		return nil, err
+	}
+	return &cart, nil
 }
 
 func (r *cartRepositoryImpl) GetItem(ctx context.Context, cartID, productID uint) (*model.CartItem, error) {
 	var item model.CartItem
 	err := r.GetDB(ctx).WithContext(ctx).Where("cart_id = ? AND product_id = ?", cartID, productID).First(&item).Error
-	return &item, err
+	if err != nil {
+		return nil, err
+	}
+	return &item, nil
 }
 
 func (r *cartRepositoryImpl) AddItem(ctx context.Context, item *model.CartItem) error {

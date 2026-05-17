@@ -26,21 +26,21 @@ func (Payment) TableName() string { return "payments" }
 // DTOs
 
 type InitiatePaymentRequest struct {
-	OrderID  uint   `json:"order_id"  binding:"required"`
-	Provider string `json:"provider"  binding:"required,oneof=stripe paypal cod"`
-	Method   string `json:"method"    binding:"required"`
+	OrderID  uint   `json:"order_id"`
+	Provider string `json:"provider"`
+	Method   string `json:"method"`
 	Currency string `json:"currency"`
 }
 
 type ConfirmPaymentRequest struct {
-	ProviderRef string `json:"provider_ref" binding:"required"`
-	Status      string `json:"status"       binding:"required,oneof=COMPLETED FAILED"`
+	ProviderRef string `json:"provider_ref"`
+	Status      string `json:"status"`
 	Reason      string `json:"reason"`
 }
 
 type RefundRequest struct {
-	Amount float64 `json:"amount" binding:"required,gt=0"`
-	Reason string  `json:"reason" binding:"required"`
+	Amount float64 `json:"amount"`
+	Reason string  `json:"reason"`
 }
 
 type PaymentResponse struct {
@@ -60,11 +60,11 @@ type PaymentResponse struct {
 }
 
 type ListPaymentsQuery struct {
-	PageToken *string `form:"page_token"`
-	PageSize  *int    `form:"page_size"`
-	SortField *string `form:"sort_field"`
-	SortOrder *string `form:"sort_order"`
-	OrderID   *uint   `form:"order_id"`
-	Status    *string `form:"status"`
-	Provider  *string `form:"provider"`
+	PageToken *string `json:"page_token"`
+	PageSize  *int    `json:"page_size"`
+	SortField *string `json:"sort_field"`
+	SortOrder *string `json:"sort_order"`
+	OrderID   *uint   `json:"order_id"`
+	Status    *string `json:"status"`
+	Provider  *string `json:"provider"`
 }

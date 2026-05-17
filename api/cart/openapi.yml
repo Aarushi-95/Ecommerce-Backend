@@ -1,107 +1,27 @@
 openapi: "3.0.3"
 info:
-  title: "Cart API"
+  title: "ECommerce Cart API"
+  description: "Provides operations for per-user shopping cart management."
   version: "1.0.0"
-  description: "Per-user shopping cart management."
+
 security:
   - Scopes: []
   - Roles: []
-servers:
-  - url: http://localhost:8080/api/v1
-
-components:
-  securitySchemes:
-    BearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: JWT token obtained from /auth/login or /auth/register.
-    Scopes:
-      type: oauth2
-      flows:
-        clientCredentials:
-          tokenUrl: /api/v1/auth/token
-          scopes:
-            read:all: "Read access"
-            write:all: "Write access"
-    Roles:
-      type: apiKey
-      in: header
-      name: X-User-Role
-      description: "RBAC role documentation. Allowed values: ADMIN, CUSTOMER, SELLER."
-  schemas:
-    Envelope:
-      type: object
-      properties:
-        success: { type: boolean }
-        data: { type: object }
-        error: { $ref: "#/components/schemas/ErrorBody" }
-        meta: { type: object }
-    CartItemResponse:
-      type: object
-      properties:
-        id: { type: integer }
-        cart_id: { type: integer }
-        product_id: { type: integer }
-        quantity: { type: integer }
-        unit_price: { type: number }
-        subtotal: { type: number }
-        is_available: { type: boolean }
-        product_name: { type: string }
-    CartResponse:
-      type: object
-      properties:
-        id: { type: integer }
-        user_id: { type: integer }
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/CartItemResponse"
-        total_items: { type: integer }
-        total_price: { type: number }
-    ErrorBody:
-      type: object
-      properties:
-        code: { type: integer }
-        message: { type: string }
-    AddToCartRequest:
-      type: object
-      required: [product_id, quantity]
-      properties:
-        product_id: { type: integer }
-        quantity: { type: integer, minimum: 1 }
-    UpdateCartItemRequest:
-      type: object
-      required: [quantity]
-      properties:
-        quantity: { type: integer, minimum: 1 }
-  responses:
-    ErrorResponse:
-      description: Error response
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Envelope"
 
 paths:
-  /cart:
+  /api/v1/cart:
     get:
-      tags: [Cart]
-      summary: "Get current user's cart"
-      description: "Returns authenticated user's cart. CUSTOMER only."
+      tags:
+        - Cart
+      summary: Get Cart
+      description: Returns the authenticated user's cart. Customer only.
       security:
-        - Scopes: ["read:all"]
-        - Roles:
-            [
-              "CUSTOMER",
-            ]
+        - Scopes: ["read:all", "read:cart"]
+        - Roles: ["Customer"]
       responses:
         "200":
           description: "Cart retrieved"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          $ref: "#/components/responses/CartResponse"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -113,17 +33,15 @@ paths:
           $ref: "#/components/responses/ErrorResponse"
 
     delete:
-      tags: [Cart]
-      summary: "Clear cart"
-      description: "Remove all items from cart. CUSTOMER only."
+      tags:
+        - Cart
+      summary: Clear Cart
+      description: Remove all items from the cart. Customer only.
       security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "CUSTOMER",
-            ]
+        - Scopes: ["write:all", "write:cart"]
+        - Roles: ["Customer"]
       responses:
-        "204":
+        "200":
           description: "Cart cleared"
         "401":
           description: "Unauthorized"
@@ -135,30 +53,54 @@ paths:
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-  /cart/items:
+  /api/v1/cart/items:
     post:
-      tags: [Cart]
-      summary: "Add item to cart"
-      description: "Add product to cart. CUSTOMER only."
+      tags:
+        - Cart
+      summary: Add Item to Cart
+      description: Add a product to the cart. Customer only.
       security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "CUSTOMER",
-            ]
+        - Scopes: ["write:all", "write:cart"]
+        - Roles: ["Customer"]
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AddToCartRequest"
+        $ref: "#/components/requestBodies/AddToCartRequest"
       responses:
         "200":
           description: "Item added"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          $ref: "#/components/responses/CartResponse"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found — product not found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/cart/items/{productId}:
+    patch:
+      tags:
+        - Cart
+      summary: Update Cart Item
+      description: Update quantity of a cart item. Customer only.
+      security:
+        - Scopes: ["write:all", "write:cart"]
+        - Roles: ["Customer"]
+      parameters:
+        - $ref: "#/components/parameters/ProductId"
+      requestBody:
+        $ref: "#/components/requestBodies/UpdateCartItemRequest"
+      responses:
+        "200":
+          description: "Cart item updated"
+          $ref: "#/components/responses/CartResponse"
         "400":
           description: "Bad Request"
           $ref: "#/components/responses/ErrorResponse"
@@ -175,35 +117,20 @@ paths:
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-  /cart/items/{productId}:
-    put:
-      tags: [Cart]
-      summary: "Update cart item quantity"
-      description: "Update quantity. CUSTOMER only."
+    delete:
+      tags:
+        - Cart
+      summary: Remove Cart Item
+      description: Remove a product from the cart. Customer only.
       security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "CUSTOMER",
-            ]
+        - Scopes: ["write:all", "write:cart"]
+        - Roles: ["Customer"]
       parameters:
-        - name: productId
-          in: path
-          required: true
-          schema: { type: integer }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateCartItemRequest"
+        - $ref: "#/components/parameters/ProductId"
       responses:
         "200":
-          description: "Cart updated"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          description: "Item removed"
+          $ref: "#/components/responses/CartResponse"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -217,37 +144,148 @@ paths:
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-    delete:
-      tags: [Cart]
-      summary: "Remove item from cart"
-      description: "Remove product. CUSTOMER only."
-      security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "CUSTOMER",
-            ]
-      parameters:
-        - name: productId
-          in: path
-          required: true
-          schema: { type: integer }
-      responses:
-        "200":
-          description: "Item removed"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
-        "401":
-          description: "Unauthorized"
-          $ref: "#/components/responses/ErrorResponse"
-        "403":
-          description: "Forbidden"
-          $ref: "#/components/responses/ErrorResponse"
-        "404":
-          description: "Not Found"
-          $ref: "#/components/responses/ErrorResponse"
-        "500":
-          description: "Internal Server Error"
-          $ref: "#/components/responses/ErrorResponse"
+components:
+  securitySchemes:
+    Scopes:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: "${AUTH_TOKEN_URL}"
+          scopes:
+            read:all: "Read access to all resources"
+            write:all: "Write access to all resources"
+            read:cart: "Read Cart"
+            write:cart: "Full access to Cart"
+    Roles:
+      type: apiKey
+      in: header
+      name: X-JWT-Token
+
+  parameters:
+    ProductId:
+      name: "productId"
+      in: "path"
+      description: "ID of the Product in the cart"
+      required: true
+      schema:
+        type: integer
+        format: int64
+
+  schemas:
+    CartItemResponse:
+      type: object
+      description: "A single item in the cart"
+      properties:
+        id:
+          type: integer
+          format: int64
+        cart_id:
+          type: integer
+          format: int64
+        product_id:
+          type: integer
+          format: int64
+        product_name:
+          type: string
+        quantity:
+          type: integer
+        unit_price:
+          type: number
+          format: double
+        subtotal:
+          type: number
+          format: double
+        is_available:
+          type: boolean
+      required:
+        - id
+        - cart_id
+        - product_id
+        - product_name
+        - quantity
+        - unit_price
+        - subtotal
+        - is_available
+
+    CartResponse:
+      type: object
+      description: "Shopping cart"
+      properties:
+        id:
+          type: integer
+          format: int64
+        user_id:
+          type: integer
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CartItemResponse"
+        total_items:
+          type: integer
+        total_price:
+          type: number
+          format: double
+      required:
+        - id
+        - user_id
+        - items
+        - total_items
+        - total_price
+
+    AddToCartRequest:
+      type: object
+      description: "Add product to cart payload"
+      properties:
+        product_id:
+          type: integer
+          format: int64
+        quantity:
+          type: integer
+          minimum: 1
+      required:
+        - product_id
+        - quantity
+
+    UpdateCartItemRequest:
+      type: object
+      description: "Update cart item quantity payload"
+      properties:
+        quantity:
+          type: integer
+          minimum: 1
+      required:
+        - quantity
+
+  requestBodies:
+    AddToCartRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AddToCartRequest"
+    UpdateCartItemRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/UpdateCartItemRequest"
+
+  responses:
+    CartResponse:
+      description: "Cart"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/CartResponse"
+    ErrorResponse:
+      description: "Error Response"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              errorCode:
+                type: string
+              message:
+                type: string

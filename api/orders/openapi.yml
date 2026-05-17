@@ -1,306 +1,618 @@
 openapi: "3.0.3"
 info:
-  title: "Orders API"
+  title: "ECommerce Orders API"
+  description: "Provides operations for order lifecycle management with state-machine transitions."
   version: "1.0.0"
-  description: "Order lifecycle management with state-machine transitions."
+
 security:
   - Scopes: []
   - Roles: []
-servers:
-  - url: http://localhost:8080/api/v1
+
+paths:
+  /api/v1/orders:
+    get:
+      tags:
+        - Orders
+      summary: List Orders
+      description: |
+        Returns a paginated, filterable list of orders. Admin sees all; others see own.
+        Supported sort fields listed below.
+        ```json
+        ["id", "status", "total_amount", "created_at"]
+        ```
+        Supported filter fields listed below.
+        ```json
+        ["id", "user_id", "status"]
+        ```
+      security:
+        - Scopes: ["read:all", "read:orders"]
+        - Roles: ["Admin", "Customer", "Seller"]
+      parameters:
+        - name: "filters"
+          description: |
+            Return orders that match the supported filters listed below.
+            ```json
+            ["id", "user_id", "status"]
+          in: "query"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderFilter"
+        - name: "sortBy"
+          description: |
+            Return orders sorted by the specified field and order. Supported fields listed below.
+            ```json
+            ["id", "status", "total_amount", "created_at"]
+          in: "query"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sort"
+        - name: "pageSize"
+          description: "Number of orders to return per page. Must be a multiple of 10. Default value is 10, maximum value is 100. Exclusive with pageToken."
+          in: "query"
+          schema:
+            type: "integer"
+            multipleOf: 10
+            maximum: 100
+            minimum: 10
+        - name: "pageToken"
+          description: "Which page of results to return. Exclusive with pageSize."
+          in: "query"
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "List of Orders"
+          $ref: "#/components/responses/OrderListResponse"
+        "400":
+          description: "Invalid"
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+    post:
+      tags:
+        - Orders
+      summary: Create an Order
+      description: Place a new order. Customer only.
+      security:
+        - Scopes: ["write:all", "write:orders"]
+        - Roles: ["Customer"]
+      requestBody:
+        $ref: "#/components/requestBodies/CreateOrderRequest"
+      responses:
+        "201":
+          description: "Created"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdObject"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          description: "Conflict — insufficient stock"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/orders/{id}:
+    get:
+      tags:
+        - Orders
+      summary: Get Order by ID
+      description: Retrieve a single order. Admin or owner.
+      security:
+        - Scopes: ["read:all", "read:orders"]
+        - Roles: ["Admin", "Customer", "Seller"]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: "Order found"
+          $ref: "#/components/responses/OrderResponse"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/orders/{id}/status:
+    patch:
+      tags:
+        - Orders
+      summary: Update Order Status
+      description: Advance order through state machine. Admin only.
+      security:
+        - Scopes: ["write:all", "write:orders"]
+        - Roles: ["Admin"]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        $ref: "#/components/requestBodies/UpdateOrderStatusRequest"
+      responses:
+        "200":
+          description: "Updated"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          description: "Conflict — invalid state transition"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/orders/{id}/cancel:
+    post:
+      tags:
+        - Orders
+      summary: Cancel Order
+      description: Cancel an order. Admin or owner (if pending).
+      security:
+        - Scopes: ["write:all", "write:orders"]
+        - Roles: ["Admin", "Customer"]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        $ref: "#/components/requestBodies/CancelOrderRequest"
+      responses:
+        "200":
+          description: "Cancelled"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          description: "Conflict — order cannot be cancelled"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/orders/{id}/history:
+    get:
+      tags:
+        - Orders
+      summary: Get Order Status History
+      description: Retrieve the audit trail of status transitions for an order. Admin or owner.
+      security:
+        - Scopes: ["read:all", "read:orders"]
+        - Roles: ["Admin", "Customer", "Seller"]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: "Status history"
+          $ref: "#/components/responses/OrderStatusHistoryListResponse"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
 
 components:
   securitySchemes:
-    BearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: JWT token obtained from /auth/login or /auth/register.
     Scopes:
       type: oauth2
       flows:
         clientCredentials:
-          tokenUrl: /api/v1/auth/token
+          tokenUrl: "${AUTH_TOKEN_URL}"
           scopes:
-            read:all: "Read access"
-            write:all: "Write access"
+            read:all: "Read access to all resources"
+            write:all: "Write access to all resources"
+            read:orders: "Read Orders"
+            write:orders: "Full access to Orders"
     Roles:
       type: apiKey
       in: header
-      name: X-User-Role
-      description: "RBAC role documentation. Allowed values: ADMIN, CUSTOMER, SELLER."
+      name: X-JWT-Token
+
+  parameters:
+    Id:
+      name: "id"
+      in: "path"
+      description: "ID of the Order"
+      required: true
+      schema:
+        type: integer
+        format: int64
+
   schemas:
-    Envelope:
+    IdObject:
       type: object
       properties:
-        success: { type: boolean }
-        data: { type: object }
-        error: { $ref: "#/components/schemas/ErrorBody" }
-        meta: { type: object }
-    ErrorBody:
+        id:
+          type: integer
+          format: int64
+      required:
+        - id
+
+    OrderItemResponse:
       type: object
+      description: "A single line item in an order"
       properties:
-        code: { type: integer }
-        message: { type: string }
+        id:
+          type: integer
+          format: int64
+        product_id:
+          type: integer
+          format: int64
+        product_name:
+          type: string
+        quantity:
+          type: integer
+        unit_price:
+          type: number
+          format: double
+        subtotal:
+          type: number
+          format: double
+      required:
+        - id
+        - product_id
+        - product_name
+        - quantity
+        - unit_price
+        - subtotal
+
+    OrderResponse:
+      type: object
+      description: "Order details"
+      properties:
+        id:
+          type: integer
+          format: int64
+        user_id:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [PENDING, CONFIRMED, PROCESSING, SHIPPED, DELIVERED, REFUNDED, CANCELLED]
+        total_amount:
+          type: number
+          format: double
+        currency:
+          type: string
+        shipping_address:
+          type: string
+        notes:
+          type: string
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItemResponse"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - user_id
+        - status
+        - total_amount
+        - currency
+        - shipping_address
+        - items
+        - created_at
+        - updated_at
+
+    OrderStatusHistoryResponse:
+      type: object
+      description: "A single status transition record"
+      properties:
+        id:
+          type: integer
+          format: int64
+        order_id:
+          type: integer
+          format: int64
+        from_status:
+          type: string
+          nullable: true
+        to_status:
+          type: string
+        reason:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - order_id
+        - to_status
+        - created_at
+
     CreateOrderRequest:
       type: object
-      required: [shipping_address, items]
+      description: "New order payload"
       properties:
-        shipping_address: { type: string, minLength: 1 }
-        notes: { type: string }
-        currency: { type: string, default: "USD" }
+        shipping_address:
+          type: string
+          minLength: 1
+        notes:
+          type: string
+          nullable: true
+        currency:
+          type: string
+          default: "USD"
         items:
           type: array
           minItems: 1
           items:
             $ref: "#/components/schemas/CreateOrderItem"
+      required:
+        - shipping_address
+        - items
+
     CreateOrderItem:
       type: object
-      required: [product_id, quantity]
+      description: "A line item in the order creation request"
       properties:
-        product_id: { type: integer }
-        quantity: { type: integer, minimum: 1 }
+        product_id:
+          type: integer
+          format: int64
+        quantity:
+          type: integer
+          minimum: 1
+      required:
+        - product_id
+        - quantity
+
     UpdateOrderStatusRequest:
       type: object
-      required: [status]
+      description: "Order status transition payload"
       properties:
         status:
           type: string
           enum: [CONFIRMED, PROCESSING, SHIPPED, DELIVERED, REFUNDED, CANCELLED]
-        reason: { type: string }
+        reason:
+          type: string
+          nullable: true
+      required:
+        - status
+
     CancelOrderRequest:
       type: object
+      description: "Order cancellation payload"
       properties:
-        reason: { type: string }
-  responses:
-    ErrorResponse:
-      description: Error response
+        reason:
+          type: string
+          nullable: true
+
+    PaginationInfo:
+      type: object
+      properties:
+        pageSize:
+          type: integer
+        totalCountApprox:
+          type: integer
+        pageTokens:
+          type: array
+          items:
+            type: string
+            minLength: 1
+
+    Sort:
+      type: object
+      description: "Specifies the field and direction to sort results by."
+      properties:
+        field:
+          type: string
+          minLength: 1
+          description: "The field to sort by"
+          default: "id"
+          enum:
+            - id
+            - status
+            - total_amount
+            - created_at
+        order:
+          type: string
+          minLength: 1
+          description: "Sorting order"
+          enum:
+            - DESC
+            - ASC
+          default: DESC
+      required:
+        - field
+        - order
+
+    OrderFilter:
+      type: array
+      items:
+        $ref: "#/components/schemas/Filter"
+
+    Filter:
+      type: object
+      description: "A filter definition. Use oneOf sub-types to express the filter condition."
+      properties:
+        field:
+          type: string
+          minLength: 1
+          enum:
+            - id
+            - user_id
+            - status
+      oneOf:
+        - $ref: "#/components/schemas/IsFilter"
+        - $ref: "#/components/schemas/IsNotFilter"
+        - $ref: "#/components/schemas/IsNullFilter"
+
+    IsFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [is]
+        field:
+          type: string
+          minLength: 1
+        value:
+          oneOf:
+            - type: array
+              items:
+                type: number
+              minItems: 1
+            - type: array
+              items:
+                type: string
+              minItems: 1
+      required:
+        - type
+        - field
+        - value
+      description: "Checks if a field equals the specified value."
+
+    IsNotFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [isNot]
+        field:
+          type: string
+          minLength: 1
+        value:
+          oneOf:
+            - type: array
+              items:
+                type: number
+              minItems: 1
+            - type: array
+              items:
+                type: string
+              minItems: 1
+      required:
+        - type
+        - field
+        - value
+      description: "Checks if a field does NOT equal the specified value."
+
+    IsNullFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [isNull]
+        field:
+          type: string
+          minLength: 1
+      required:
+        - type
+        - field
+      description: "Checks if a field is null."
+
+  requestBodies:
+    CreateOrderRequest:
+      required: true
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/Envelope"
+            $ref: "#/components/schemas/CreateOrderRequest"
+    UpdateOrderStatusRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/UpdateOrderStatusRequest"
+    CancelOrderRequest:
+      required: false
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/CancelOrderRequest"
 
-paths:
-  /orders:
-    get:
-      tags: [Orders]
-      summary: "List orders"
-      description: "Returns a paginated list of orders. ADMIN sees all; others see own."
-      security:
-        - Scopes: ["read:all"]
-        - Roles:
-            [
-              "ADMIN",
-              "CUSTOMER",
-              "SELLER",
-            ]
-      parameters:
-        - name: page_size
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
-        - name: page_token
-          in: query
-          schema: { type: string }
-      responses:
-        "200":
-          description: "Paginated list of orders"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
-        "401":
-          description: "Unauthorized"
-          $ref: "#/components/responses/ErrorResponse"
-        "500":
-          description: "Internal Server Error"
-          $ref: "#/components/responses/ErrorResponse"
-
-    post:
-      tags: [Orders]
-      summary: "Place a new order"
-      description: "Create a new order. CUSTOMER only."
-      security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "CUSTOMER",
-            ]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateOrderRequest"
-      responses:
-        "201":
-          description: "Order placed successfully"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
-        "401":
-          description: "Unauthorized"
-          $ref: "#/components/responses/ErrorResponse"
-        "403":
-          description: "Forbidden"
-          $ref: "#/components/responses/ErrorResponse"
-        "500":
-          description: "Internal Server Error"
-          $ref: "#/components/responses/ErrorResponse"
-
-  /orders/{id}:
-    get:
-      tags: [Orders]
-      summary: "Get order by ID"
-      description: "Retrieve a single order. ADMIN or owner."
-      security:
-        - Scopes: ["read:all"]
-        - Roles:
-            [
-              "ADMIN",
-              "CUSTOMER",
-              "SELLER",
-            ]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      responses:
-        "200":
-          description: "Order found"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
-        "401":
-          description: "Unauthorized"
-          $ref: "#/components/responses/ErrorResponse"
-        "403":
-          description: "Forbidden"
-          $ref: "#/components/responses/ErrorResponse"
-        "404":
-          description: "Not Found"
-          $ref: "#/components/responses/ErrorResponse"
-        "500":
-          description: "Internal Server Error"
-          $ref: "#/components/responses/ErrorResponse"
-
-  /orders/{id}/status:
-    put:
-      tags: [Orders]
-      summary: "Transition order status"
-      description: "Advance order status. ADMIN only."
-      security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "ADMIN",
-            ]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateOrderStatusRequest"
-      responses:
-        "200":
-          description: "Status updated"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
-        "401":
-          description: "Unauthorized"
-          $ref: "#/components/responses/ErrorResponse"
-        "403":
-          description: "Forbidden"
-          $ref: "#/components/responses/ErrorResponse"
-        "409":
-          description: "Conflict — invalid transition"
-          $ref: "#/components/responses/ErrorResponse"
-        "500":
-          description: "Internal Server Error"
-          $ref: "#/components/responses/ErrorResponse"
-
-  /orders/{id}/cancel:
-    post:
-      tags: [Orders]
-      summary: "Cancel order"
-      description: "Cancel order. ADMIN or owner (if pending)."
-      security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "ADMIN",
-              "CUSTOMER",
-            ]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CancelOrderRequest"
-      responses:
-        "200":
-          description: "Order cancelled"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
-        "401":
-          description: "Unauthorized"
-          $ref: "#/components/responses/ErrorResponse"
-        "403":
-          description: "Forbidden"
-          $ref: "#/components/responses/ErrorResponse"
-        "409":
-          description: "Conflict"
-          $ref: "#/components/responses/ErrorResponse"
-        "500":
-          description: "Internal Server Error"
-          $ref: "#/components/responses/ErrorResponse"
-
-  /orders/{id}/history:
-    get:
-      tags: [Orders]
-      summary: "Get order status history"
-      description: "Audit trail of transitions."
-      security:
-        - Scopes: ["read:all"]
-        - Roles:
-            [
-              "ADMIN",
-              "CUSTOMER",
-              "SELLER",
-            ]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      responses:
-        "200":
-          description: "Status history"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
-        "401":
-          description: "Unauthorized"
-          $ref: "#/components/responses/ErrorResponse"
-        "404":
-          description: "Not Found"
-          $ref: "#/components/responses/ErrorResponse"
-        "500":
-          description: "Internal Server Error"
-          $ref: "#/components/responses/ErrorResponse"
+  responses:
+    OrderResponse:
+      description: "Order"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/OrderResponse"
+    OrderListResponse:
+      description: "Order List"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OrderResponse"
+              paginationInfo:
+                $ref: "#/components/schemas/PaginationInfo"
+    OrderStatusHistoryListResponse:
+      description: "Order Status History"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OrderStatusHistoryResponse"
+    ErrorResponse:
+      description: "Error Response"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              errorCode:
+                type: string
+              message:
+                type: string

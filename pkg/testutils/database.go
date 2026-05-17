@@ -42,7 +42,7 @@ func SetupTestDB(t *testing.T) (*gorm.DB, *postgres.PostgresContainer) {
 				WithStartupTimeout(15*time.Second)),
 	)
 	if err != nil {
-		t.Fatalf("failed to start container: %s", err)
+		t.Skipf("skipping e2e test: docker not available: %s", err)
 	}
 
 	t.Cleanup(func() {

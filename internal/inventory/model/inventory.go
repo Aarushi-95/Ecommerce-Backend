@@ -35,21 +35,21 @@ func (InventoryLog) TableName() string { return "inventory_logs" }
 // DTOs
 
 type SetStockRequest struct {
-	ProductID       uint `json:"product_id"       binding:"required"`
-	QuantityOnHand  int  `json:"quantity_on_hand" binding:"required,gte=0"`
-	ReorderPoint    int  `json:"reorder_point"    binding:"omitempty,gte=0"`
-	ReorderQuantity int  `json:"reorder_quantity" binding:"omitempty,gte=0"`
+	ProductID       uint `json:"product_id"`
+	QuantityOnHand  int  `json:"quantity_on_hand"`
+	ReorderPoint    int  `json:"reorder_point"`
+	ReorderQuantity int  `json:"reorder_quantity"`
 }
 
 type AdjustStockRequest struct {
-	Change    int    `json:"change"    binding:"required"`
-	Reason    string `json:"reason"    binding:"required"`
+	Change    int    `json:"change"`
+	Reason    string `json:"reason"`
 	Reference string `json:"reference"`
 }
 
 type ReserveStockRequest struct {
-	ProductID uint   `json:"product_id" binding:"required"`
-	Quantity  int    `json:"quantity"   binding:"required,gt=0"`
+	ProductID uint   `json:"product_id"`
+	Quantity  int    `json:"quantity"`
 	Reference string `json:"reference"`
 }
 
@@ -66,10 +66,10 @@ type InventoryResponse struct {
 }
 
 type ListInventoryQuery struct {
-	PageToken     *string `form:"page_token"`
-	PageSize      *int    `form:"page_size"`
-	SortField     *string `form:"sort_field"`
-	SortOrder     *string `form:"sort_order"`
-	LowStockAlert *bool   `form:"low_stock_alert"`
-	ProductID     *uint   `form:"product_id"`
+	PageToken     *string `json:"page_token"`
+	PageSize      *int    `json:"page_size"`
+	SortField     *string `json:"sort_field"`
+	SortOrder     *string `json:"sort_order"`
+	LowStockAlert *bool   `json:"low_stock_alert"`
+	ProductID     *uint   `json:"product_id"`
 }

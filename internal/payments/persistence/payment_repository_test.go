@@ -2,7 +2,6 @@ package persistence
 
 import (
 	"context"
-	"log"
 	"testing"
 	"time"
 
@@ -35,25 +34,26 @@ func (s *PaymentRepoTestSuite) SetupSuite() {
 		testcontainers.WithWaitStrategy(
 			wait.ForLog("database system is ready to accept connections").
 				WithOccurrence(2).
-				WithStartupTimeout(10 * time.Second)),
+				WithStartupTimeout(10*time.Second)),
 	)
 	if err != nil {
-		log.Fatalf("failed to start container: %s", err)
+		s.T().Skipf("skipping integration test: docker not available: %s", err)
+		return
 	}
 
 	connStr, err := postgresContainer.ConnectionString(ctx, "sslmode=disable")
 	if err != nil {
-		log.Fatalf("failed to get connection string: %s", err)
+		s.T().Fatalf("failed to get connection string: %s", err)
 	}
 
 	db, err := gorm.Open(gormpostgres.Open(connStr), &gorm.Config{})
 	if err != nil {
-		log.Fatalf("failed to connect to database: %s", err)
+		s.T().Fatalf("failed to connect to database: %s", err)
 	}
 
 	err = db.AutoMigrate(&model.Payment{})
 	if err != nil {
-		log.Fatalf("failed to migrate: %s", err)
+		s.T().Fatalf("failed to migrate: %s", err)
 	}
 
 	s.container = postgresContainer
@@ -62,17 +62,23 @@ func (s *PaymentRepoTestSuite) SetupSuite() {
 }
 
 func (s *PaymentRepoTestSuite) TearDownSuite() {
-	ctx := context.Background()
-	if err := s.container.Terminate(ctx); err != nil {
-		log.Fatalf("failed to terminate container: %s", err)
+	if s.container == nil {
+		return
 	}
+	s.container.Terminate(context.Background())
 }
 
 func (s *PaymentRepoTestSuite) SetupTest() {
+	if s.db == nil {
+		return
+	}
 	s.db.Exec("DELETE FROM payments")
 }
 
 func (s *PaymentRepoTestSuite) TestCreateAndFindByRef() {
+	if s.db == nil {
+		s.T().Skip("docker not available")
+	}
 	ctx := context.Background()
 	p := &model.Payment{
 		OrderID:     1,

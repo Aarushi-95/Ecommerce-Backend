@@ -1,141 +1,403 @@
 package handler
 
 import (
-	"strconv"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
 
+	"github.com/ecommerce/backend/internal/categories/mapper"
 	"github.com/ecommerce/backend/internal/categories/model"
+	"github.com/ecommerce/backend/internal/categories/server"
 	"github.com/ecommerce/backend/internal/categories/service"
+	"github.com/ecommerce/backend/internal/common/apperror"
+	"github.com/ecommerce/backend/internal/common/filters"
 	"github.com/ecommerce/backend/internal/common/middleware"
 	"github.com/ecommerce/backend/internal/common/pagination"
-	"github.com/ecommerce/backend/internal/common/response"
+	jsonpatch "github.com/evanphx/json-patch/v5"
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 )
 
 type CategoryHandler struct {
 	service service.CategoryService
-	logger  *zap.Logger
 }
 
-func NewCategoryHandler(svc service.CategoryService, logger *zap.Logger) *CategoryHandler {
-	return &CategoryHandler{service: svc, logger: logger}
+func NewCategoryHandler(svc service.CategoryService) *CategoryHandler {
+	return &CategoryHandler{service: svc}
 }
 
-func (h *CategoryHandler) RegisterRoutes(rg *gin.RouterGroup) {
-	cats := rg.Group("/categories")
-	{
-		cats.GET("", h.ListCategories)
-		cats.GET("/tree", h.GetTree)
-		cats.GET("/:id", h.GetCategory)
-		cats.GET("/slug/:slug", h.GetCategoryBySlug)
-		cats.POST("", middleware.AuthRequired(), middleware.RoleRequired("ADMIN"), h.CreateCategory)
-		cats.PUT("/:id", middleware.AuthRequired(), middleware.RoleRequired("ADMIN"), h.UpdateCategory)
-		cats.DELETE("/:id", middleware.AuthRequired(), middleware.RoleRequired("ADMIN"), h.DeleteCategory)
+// GetApiV1Categories lists all categories matching query parameters.
+func (h *CategoryHandler) GetApiV1Categories(ctx context.Context, request server.GetApiV1CategoriesRequestObject) (server.GetApiV1CategoriesResponseObject, error) {
+	var listQuery model.ListCategoriesQuery
+	listQuery.PageSize = request.Params.PageSize
+	listQuery.PageToken = request.Params.PageToken
+
+	if request.Params.SortBy != nil {
+		sortField := string(request.Params.SortBy.Field)
+		sortOrder := string(request.Params.SortBy.Order)
+		listQuery.SortField = &sortField
+		listQuery.SortOrder = &sortOrder
 	}
-}
 
-func (h *CategoryHandler) ListCategories(c *gin.Context) {
-	var query model.ListCategoriesQuery
-	if err := c.ShouldBindQuery(&query); err != nil {
-		response.BadRequest(c, err.Error())
-		return
+	parsedFilters := filters.ParseFilter(request.Params.Filters)
+	for _, f := range parsedFilters {
+		if f.Field == "parent_id" && f.Type == "is" {
+			var pid uint
+			hasPid := false
+			if slice, ok := f.Value.([]interface{}); ok && len(slice) > 0 {
+				if floatVal, ok := slice[0].(float64); ok {
+					pid = uint(floatVal)
+					hasPid = true
+				} else if intVal, ok := slice[0].(int64); ok {
+					pid = uint(intVal)
+					hasPid = true
+				} else if intVal, ok := slice[0].(int); ok {
+					pid = uint(intVal)
+					hasPid = true
+				}
+			} else {
+				if floatVal, ok := f.Value.(float64); ok {
+					pid = uint(floatVal)
+					hasPid = true
+				} else if intVal, ok := f.Value.(int64); ok {
+					pid = uint(intVal)
+					hasPid = true
+				} else if intVal, ok := f.Value.(int); ok {
+					pid = uint(intVal)
+					hasPid = true
+				}
+			}
+			if hasPid {
+				listQuery.ParentID = &pid
+			}
+		}
+		if f.Field == "is_active" && f.Type == "is" {
+			if slice, ok := f.Value.([]interface{}); ok && len(slice) > 0 {
+				if boolVal, ok := slice[0].(bool); ok {
+					listQuery.IsActive = &boolVal
+				}
+			} else if boolVal, ok := f.Value.(bool); ok {
+				listQuery.IsActive = &boolVal
+			}
+		}
 	}
-	cats, pageInfo, err := h.service.ListCategories(c.Request.Context(), query)
+
+	cats, pageInfo, err := h.service.ListCategories(ctx, listQuery)
 	if err != nil {
-		response.Error(c, err)
-		return
+		errorCode, msg := mapError(err)
+		return server.GetApiV1Categories400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: errorCode,
+				Message:   msg,
+			},
+		}, nil
 	}
+
 	pageSize := pagination.DefaultPageSize
-	if query.PageSize != nil {
-		pageSize = *query.PageSize
+	if listQuery.PageSize != nil {
+		pageSize = *listQuery.PageSize
 	}
-	response.OKWithMeta(c, cats, map[string]interface{}{
-		"page_size":          pageSize,
-		"page_tokens":        pagination.ToPageTokens(pageInfo.Pages),
-		"total_count_approx": pageInfo.TotalCountApprox,
-	})
+
+	pageTokens := pagination.ToPageTokens(pageInfo.Pages)
+
+	return server.GetApiV1Categories200JSONResponse{
+		CategoryListResponseJSONResponse: server.CategoryListResponseJSONResponse{
+			Data: mapper.ToServerCategoryResponses(cats),
+			PaginationInfo: &server.PaginationInfo{
+				PageSize:         &pageSize,
+				PageTokens:       &pageTokens,
+				TotalCountApprox: ptr(int(pageInfo.TotalCountApprox)),
+			},
+		},
+	}, nil
 }
 
-func (h *CategoryHandler) GetTree(c *gin.Context) {
-	tree, err := h.service.GetTree(c.Request.Context())
-	if err != nil {
-		response.Error(c, err)
-		return
+// PostApiV1Categories creates a new category.
+func (h *CategoryHandler) PostApiV1Categories(ctx context.Context, request server.PostApiV1CategoriesRequestObject) (server.PostApiV1CategoriesResponseObject, error) {
+	ginCtx, ok := ctx.(*gin.Context)
+	if !ok {
+		return server.PostApiV1Categories500JSONResponse{
+			ErrorCode: ptr("INTERNAL_ERROR"),
+			Message:   ptr("cannot obtain gin context"),
+		}, nil
 	}
-	response.OK(c, tree)
+	// Check authentication & admin role
+	if _, ok := middleware.GetUserID(ginCtx); !ok {
+		return server.PostApiV1Categories401JSONResponse{
+			ErrorCode: ptr("UNAUTHORIZED"),
+			Message:   ptr("authentication required"),
+		}, nil
+	}
+	role, _ := middleware.GetUserRole(ginCtx)
+	if role != "ADMIN" {
+		return server.PostApiV1Categories403JSONResponse{
+			ErrorCode: ptr("FORBIDDEN"),
+			Message:   ptr("insufficient permissions"),
+		}, nil
+	}
+
+	if request.Body == nil {
+		return server.PostApiV1Categories400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: ptr("BAD_REQUEST"),
+				Message:   ptr("request body is required"),
+			},
+		}, nil
+	}
+
+	var desc string
+	if request.Body.Description != nil {
+		desc = *request.Body.Description
+	}
+
+	var img string
+	if request.Body.ImageUrl != nil {
+		img = *request.Body.ImageUrl
+	}
+
+	var pid *uint
+	if request.Body.ParentId != nil {
+		pval := uint(*request.Body.ParentId)
+		pid = &pval
+	}
+
+	var sort int
+	if request.Body.SortOrder != nil {
+		sort = *request.Body.SortOrder
+	}
+
+	req := model.CreateCategoryRequest{
+		Name:        request.Body.Name,
+		Slug:        request.Body.Slug,
+		Description: desc,
+		ImageURL:    img,
+		ParentID:    pid,
+		SortOrder:   sort,
+	}
+
+	cat, err := h.service.CreateCategory(ctx, req)
+	if err != nil {
+		errorCode, msg := mapError(err)
+		return server.PostApiV1Categories400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: errorCode,
+				Message:   msg,
+			},
+		}, nil
+	}
+
+	return server.PostApiV1Categories201JSONResponse{
+		Id: int64(cat.ID),
+	}, nil
 }
 
-func (h *CategoryHandler) GetCategory(c *gin.Context) {
-	id, err := parseUint(c, "id")
+// GetApiV1CategoriesSlugSlug retrieves a category by its slug.
+func (h *CategoryHandler) GetApiV1CategoriesSlugSlug(ctx context.Context, request server.GetApiV1CategoriesSlugSlugRequestObject) (server.GetApiV1CategoriesSlugSlugResponseObject, error) {
+	cat, err := h.service.GetCategoryBySlug(ctx, request.Slug)
 	if err != nil {
-		response.BadRequest(c, "invalid category id")
-		return
+		errorCode, msg := mapError(err)
+		return server.GetApiV1CategoriesSlugSlug404JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: errorCode,
+				Message:   msg,
+			},
+		}, nil
 	}
-	cat, err := h.service.GetCategoryByID(c.Request.Context(), id)
-	if err != nil {
-		response.Error(c, err)
-		return
-	}
-	response.OK(c, cat)
+
+	res := mapper.ToServerCategoryResponse(cat)
+	return server.GetApiV1CategoriesSlugSlug200JSONResponse{
+		CategoryResponseJSONResponse: server.CategoryResponseJSONResponse(res),
+	}, nil
 }
 
-func (h *CategoryHandler) GetCategoryBySlug(c *gin.Context) {
-	slug := c.Param("slug")
-	cat, err := h.service.GetCategoryBySlug(c.Request.Context(), slug)
-	if err != nil {
-		response.Error(c, err)
-		return
-	}
-	response.OK(c, cat)
+// CustomCategoryTreeResponse custom response object to write nested children tree.
+type CustomCategoryTreeResponse struct {
+	Data []model.CategoryResponse `json:"data"`
 }
 
-func (h *CategoryHandler) CreateCategory(c *gin.Context) {
-	var req model.CreateCategoryRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
-	}
-	cat, err := h.service.CreateCategory(c.Request.Context(), req)
-	if err != nil {
-		response.Error(c, err)
-		return
-	}
-	response.Created(c, cat)
+func (r CustomCategoryTreeResponse) VisitGetApiV1CategoriesTreeResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	return json.NewEncoder(w).Encode(r)
 }
 
-func (h *CategoryHandler) UpdateCategory(c *gin.Context) {
-	id, err := parseUint(c, "id")
+// GetApiV1CategoriesTree retrieves the active category structured tree.
+func (h *CategoryHandler) GetApiV1CategoriesTree(ctx context.Context, request server.GetApiV1CategoriesTreeRequestObject) (server.GetApiV1CategoriesTreeResponseObject, error) {
+	tree, err := h.service.GetTree(ctx)
 	if err != nil {
-		response.BadRequest(c, "invalid category id")
-		return
+		errorCode, msg := mapError(err)
+		return server.GetApiV1CategoriesTree500JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: errorCode,
+				Message:   msg,
+			},
+		}, nil
 	}
+
+	return CustomCategoryTreeResponse{Data: tree}, nil
+}
+
+// DeleteApiV1CategoriesId soft deletes a category.
+func (h *CategoryHandler) DeleteApiV1CategoriesId(ctx context.Context, request server.DeleteApiV1CategoriesIdRequestObject) (server.DeleteApiV1CategoriesIdResponseObject, error) {
+	ginCtx, ok := ctx.(*gin.Context)
+	if !ok {
+		return server.DeleteApiV1CategoriesId500JSONResponse{
+			ErrorCode: ptr("INTERNAL_ERROR"),
+			Message:   ptr("cannot obtain gin context"),
+		}, nil
+	}
+	if _, ok := middleware.GetUserID(ginCtx); !ok {
+		return server.DeleteApiV1CategoriesId401JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: ptr("UNAUTHORIZED"),
+				Message:   ptr("authentication required"),
+			},
+		}, nil
+	}
+	role, _ := middleware.GetUserRole(ginCtx)
+	if role != "ADMIN" {
+		return server.DeleteApiV1CategoriesId403JSONResponse{
+			ErrorCode: ptr("FORBIDDEN"),
+			Message:   ptr("insufficient permissions"),
+		}, nil
+	}
+
+	err := h.service.DeleteCategory(ctx, uint(request.Id))
+	if err != nil {
+		errorCode, msg := mapError(err)
+		var appErr apperror.AppError
+		if errors.As(err, &appErr) && appErr.StatusCode() == 404 {
+			return server.DeleteApiV1CategoriesId404JSONResponse{
+				ErrorCode: errorCode,
+				Message:   msg,
+			}, nil
+		}
+		return server.DeleteApiV1CategoriesId500JSONResponse{
+			ErrorCode: errorCode,
+			Message:   msg,
+		}, nil
+	}
+
+	return server.DeleteApiV1CategoriesId200Response{}, nil
+}
+
+// GetApiV1CategoriesId retrieves a single category by ID.
+func (h *CategoryHandler) GetApiV1CategoriesId(ctx context.Context, request server.GetApiV1CategoriesIdRequestObject) (server.GetApiV1CategoriesIdResponseObject, error) {
+	cat, err := h.service.GetCategoryByID(ctx, uint(request.Id))
+	if err != nil {
+		errorCode, msg := mapError(err)
+		var appErr apperror.AppError
+		if errors.As(err, &appErr) && appErr.StatusCode() == 404 {
+			return server.GetApiV1CategoriesId404JSONResponse{
+				ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+					ErrorCode: errorCode,
+					Message:   msg,
+				},
+			}, nil
+		}
+		return server.GetApiV1CategoriesId500JSONResponse{
+			ErrorCode: errorCode,
+			Message:   msg,
+		}, nil
+	}
+
+	res := mapper.ToServerCategoryResponse(cat)
+	return server.GetApiV1CategoriesId200JSONResponse{
+		CategoryResponseJSONResponse: server.CategoryResponseJSONResponse(res),
+	}, nil
+}
+
+// PatchApiV1CategoriesId applies JSON Merge Patch to category.
+func (h *CategoryHandler) PatchApiV1CategoriesId(ctx context.Context, request server.PatchApiV1CategoriesIdRequestObject) (server.PatchApiV1CategoriesIdResponseObject, error) {
+	ginCtx, ok := ctx.(*gin.Context)
+	if !ok {
+		return server.PatchApiV1CategoriesId500JSONResponse{
+			ErrorCode: ptr("INTERNAL_ERROR"),
+			Message:   ptr("cannot obtain gin context"),
+		}, nil
+	}
+	if _, ok := middleware.GetUserID(ginCtx); !ok {
+		return server.PatchApiV1CategoriesId401JSONResponse{
+			ErrorCode: ptr("UNAUTHORIZED"),
+			Message:   ptr("authentication required"),
+		}, nil
+	}
+	role, _ := middleware.GetUserRole(ginCtx)
+	if role != "ADMIN" {
+		return server.PatchApiV1CategoriesId403JSONResponse{
+			ErrorCode: ptr("FORBIDDEN"),
+			Message:   ptr("insufficient permissions"),
+		}, nil
+	}
+
+	original, err := h.service.GetCategoryByID(ctx, uint(request.Id))
+	if err != nil {
+		errorCode, msg := mapError(err)
+		var appErr apperror.AppError
+		if errors.As(err, &appErr) && appErr.StatusCode() == 404 {
+			return server.PatchApiV1CategoriesId404JSONResponse{
+				ErrorCode: errorCode,
+				Message:   msg,
+			}, nil
+		}
+		return server.PatchApiV1CategoriesId500JSONResponse{
+			ErrorCode: errorCode,
+			Message:   msg,
+		}, nil
+	}
+	originalJSON, _ := json.Marshal(original)
+
+	bodyVal, exists := ginCtx.Get("cached_request_body")
+	if !exists {
+		return server.PatchApiV1CategoriesId400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: ptr("BAD_REQUEST"),
+				Message:   ptr("request body is required"),
+			},
+		}, nil
+	}
+	patchJSON := bodyVal.([]byte)
+
+	mergedJSON, err := jsonpatch.MergePatch(originalJSON, patchJSON)
+	if err != nil {
+		return server.PatchApiV1CategoriesId400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: ptr("BAD_REQUEST"),
+				Message:   ptr("invalid patch data"),
+			},
+		}, nil
+	}
+
 	var req model.UpdateCategoryRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
+	if err := json.Unmarshal(mergedJSON, &req); err != nil {
+		return server.PatchApiV1CategoriesId400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: ptr("BAD_REQUEST"),
+				Message:   ptr(err.Error()),
+			},
+		}, nil
 	}
-	cat, err := h.service.UpdateCategory(c.Request.Context(), id, req)
+
+	_, err = h.service.UpdateCategory(ctx, uint(request.Id), req)
 	if err != nil {
-		response.Error(c, err)
-		return
+		errorCode, msg := mapError(err)
+		return server.PatchApiV1CategoriesId500JSONResponse{
+			ErrorCode: errorCode,
+			Message:   msg,
+		}, nil
 	}
-	response.OK(c, cat)
+
+	return server.PatchApiV1CategoriesId200Response{}, nil
 }
 
-func (h *CategoryHandler) DeleteCategory(c *gin.Context) {
-	id, err := parseUint(c, "id")
-	if err != nil {
-		response.BadRequest(c, "invalid category id")
-		return
-	}
-	if err := h.service.DeleteCategory(c.Request.Context(), id); err != nil {
-		response.Error(c, err)
-		return
-	}
-	response.NoContent(c)
+func ptr[T any](v T) *T {
+	return &v
 }
 
-func parseUint(c *gin.Context, name string) (uint, error) {
-	n, err := strconv.ParseUint(c.Param(name), 10, 64)
-	return uint(n), err
+func mapError(err error) (errorCode *string, message *string) {
+	var appErr apperror.AppError
+	if errors.As(err, &appErr) {
+		return ptr("ERROR"), ptr(appErr.Error())
+	}
+	return ptr("INTERNAL_ERROR"), ptr("internal server error")
 }

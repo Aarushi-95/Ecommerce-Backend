@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 
 	"github.com/ecommerce/backend/internal/common/config"
@@ -44,6 +45,14 @@ import (
 	cartModel "github.com/ecommerce/backend/internal/cart/model"
 	orderModel "github.com/ecommerce/backend/internal/orders/model"
 	payModel "github.com/ecommerce/backend/internal/payments/model"
+	cartServer "github.com/ecommerce/backend/internal/cart/server"
+	userServer "github.com/ecommerce/backend/internal/users/server"
+	catServer "github.com/ecommerce/backend/internal/categories/server"
+	orderServer "github.com/ecommerce/backend/internal/orders/server"
+	invServer "github.com/ecommerce/backend/internal/inventory/server"
+	productServer "github.com/ecommerce/backend/internal/products/server"
+	payServer "github.com/ecommerce/backend/internal/payments/server"
+	authServer "github.com/ecommerce/backend/internal/auth/server"
 )
 
 func NewLogger(cfg *config.Config) (*zap.Logger, error) {
@@ -117,18 +126,24 @@ func NewRouter(
 	r.Use(middleware.RequestLogger(logger))
 	r.Use(middleware.CORS(cfg.AllowedOrigins))
 	r.Use(middleware.TokenParser(jwtManager))
+	r.Use(middleware.CacheRequestBody())
 
-	v1 := r.Group("/api/v1")
-	{
-		ah.RegisterRoutes(v1)
-		uh.RegisterRoutes(v1)
-		ch.RegisterRoutes(v1)
-		ph.RegisterRoutes(v1)
-		ih.RegisterRoutes(v1)
-		cth.RegisterRoutes(v1)
-		oh.RegisterRoutes(v1)
-		pyh.RegisterRoutes(v1)
-	}
+	authGroup := r.Group("")
+	authServer.RegisterHandlers(authGroup, authServer.NewStrictHandler(ah, nil))
+	userGroup := r.Group("", middleware.AuthRequired())
+	userServer.RegisterHandlers(userGroup, userServer.NewStrictHandler(uh, nil))
+	catGroup := r.Group("")
+	catServer.RegisterHandlers(catGroup, catServer.NewStrictHandler(ch, nil))
+	prodGroup := r.Group("")
+	productServer.RegisterHandlers(prodGroup, productServer.NewStrictHandler(ph, nil))
+	invGroup := r.Group("", middleware.AuthRequired())
+	invServer.RegisterHandlers(invGroup, invServer.NewStrictHandler(ih, nil))
+	cartGroup := r.Group("", middleware.AuthRequired(), middleware.RoleRequired("CUSTOMER"))
+	cartServer.RegisterHandlers(cartGroup, cartServer.NewStrictHandler(cth, nil))
+	orderGroup := r.Group("", middleware.AuthRequired())
+	orderServer.RegisterHandlers(orderGroup, orderServer.NewStrictHandler(oh, nil))
+	payGroup := r.Group("", middleware.AuthRequired())
+	payServer.RegisterHandlers(payGroup, payServer.NewStrictHandler(pyh, nil))
 
 	// API Documentation
 	r.GET("/docs", func(c *gin.Context) {
@@ -196,6 +211,45 @@ func Migrate(db *gorm.DB, logger *zap.Logger) error {
 			logger.Error("Failed to seed admin user", zap.Error(err))
 		} else {
 			logger.Info("Initial admin seeded: admin@ecommerce.com / admin123456")
+		}
+	}
+
+	// Sync PostgreSQL sequences to MAX(id) for each table so new rows always
+	// get the next sequential integer, even after deletes or rolled-back inserts.
+	tableColumns := [][2]string{
+		{"users", "id"},
+		{"addresses", "id"},
+		{"categories", "id"},
+		{"products", "id"},
+		{"inventories", "id"},
+		{"inventory_logs", "id"},
+		{"carts", "id"},
+		{"cart_items", "id"},
+		{"orders", "id"},
+		{"order_items", "id"},
+		{"order_status_history", "id"},
+		{"payments", "id"},
+	}
+	for _, tc := range tableColumns {
+		table, col := tc[0], tc[1]
+		sql := fmt.Sprintf(`
+			DO $$
+			DECLARE seq TEXT;
+			BEGIN
+				seq := pg_get_serial_sequence('%s', '%s');
+				IF seq IS NOT NULL THEN
+					PERFORM setval(
+						seq,
+						CASE WHEN (SELECT COUNT(*) FROM "%s") = 0
+							THEN 1
+							ELSE (SELECT MAX(%s) FROM "%s")
+						END,
+						(SELECT COUNT(*) FROM "%s") > 0
+					);
+				END IF;
+			END $$;`, table, col, table, col, table, table)
+		if err := db.Exec(sql).Error; err != nil {
+			logger.Warn("sequence sync skipped", zap.String("table", table), zap.Error(err))
 		}
 	}
 

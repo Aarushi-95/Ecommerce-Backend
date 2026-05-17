@@ -1,13 +1,11 @@
 package handler
 
 import (
-	"bytes"
-	"encoding/json"
-	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/ecommerce/backend/internal/cart/model"
+	"github.com/ecommerce/backend/internal/cart/server"
 	"github.com/ecommerce/backend/internal/cart/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -39,17 +37,20 @@ func TestCartHandler_AddItem(t *testing.T) {
 
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-
-		// Mock userID in context (simulating middleware)
 		c.Set("user_id", userID)
 
-		jsonBytes, _ := json.Marshal(req)
-		c.Request, _ = http.NewRequest("POST", "/cart/items", bytes.NewBuffer(jsonBytes))
-		c.Request.Header.Set("Content-Type", "application/json")
+		reqObject := server.PostApiV1CartItemsRequestObject{
+			Body: &server.PostApiV1CartItemsJSONRequestBody{
+				ProductId: 101,
+				Quantity:  2,
+			},
+		}
 
-		h.AddItem(c)
+		res, err := h.PostApiV1CartItems(c, reqObject)
+		assert.NoError(t, err)
 
-		assert.Equal(t, http.StatusOK, w.Code)
-		assert.Contains(t, w.Body.String(), "\"user_id\":1")
+		jsonRes, ok := res.(server.PostApiV1CartItems200JSONResponse)
+		assert.True(t, ok)
+		assert.Equal(t, int64(userID), jsonRes.UserId)
 	})
 }

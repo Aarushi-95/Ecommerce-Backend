@@ -1,7 +1,9 @@
 package middleware
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -216,4 +218,20 @@ func GetUserRole(c *gin.Context) (string, bool) {
 	}
 	role, ok := v.(string)
 	return role, ok
+}
+
+// CacheRequestBody caches the request body for JSON Merge Patch support.
+func CacheRequestBody() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.Request.Method == "PATCH" || c.Request.Method == "POST" || c.Request.Method == "PUT" {
+			if c.Request.Body != nil {
+				bodyBytes, err := io.ReadAll(c.Request.Body)
+				if err == nil {
+					c.Set("cached_request_body", bodyBytes)
+					c.Request.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
+				}
+			}
+		}
+		c.Next()
+	}
 }

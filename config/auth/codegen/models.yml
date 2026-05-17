@@ -1,0 +1,4 @@
+package: server
+output: internal/auth/server/models.go
+generate:
+  models: true

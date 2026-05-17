@@ -12,11 +12,15 @@ import (
 	"github.com/ecommerce/backend/internal/app"
 	authModel "github.com/ecommerce/backend/internal/auth/model"
 	cartModel "github.com/ecommerce/backend/internal/cart/model"
+	catModel "github.com/ecommerce/backend/internal/categories/model"
 	invModel "github.com/ecommerce/backend/internal/inventory/model"
 	orderModel "github.com/ecommerce/backend/internal/orders/model"
 	payModel "github.com/ecommerce/backend/internal/payments/model"
 	prodModel "github.com/ecommerce/backend/internal/products/model"
 	userModel "github.com/ecommerce/backend/internal/users/model"
+	authServer "github.com/ecommerce/backend/internal/auth/server"
+	payServer "github.com/ecommerce/backend/internal/payments/server"
+	orderServer "github.com/ecommerce/backend/internal/orders/server"
 	"github.com/ecommerce/backend/pkg/testutils"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/suite"
@@ -77,11 +81,9 @@ func (s *PurchaseFlowTestSuite) TestFullPurchaseJourney() {
 	w = s.doRequest("POST", "/api/v1/auth/login", loginReq, "")
 	s.Equal(http.StatusOK, w.Code)
 	
-	var loginResp struct {
-		Data authModel.TokenResponse `json:"data"`
-	}
+	var loginResp authServer.TokenResponse
 	json.Unmarshal(w.Body.Bytes(), &loginResp)
-	s.token = loginResp.Data.AccessToken
+	s.token = loginResp.AccessToken
 
 	// --- STEP 3: Promote to Admin (Manual DB) ---
 	s.db.Model(&userModel.User{}).Where("email = ?", "john@example.com").Update("role", "ADMIN")
@@ -89,7 +91,7 @@ func (s *PurchaseFlowTestSuite) TestFullPurchaseJourney() {
 	// Get fresh token for ADMIN role
 	w = s.doRequest("POST", "/api/v1/auth/login", loginReq, "")
 	json.Unmarshal(w.Body.Bytes(), &loginResp)
-	s.adminToken = loginResp.Data.AccessToken
+	s.adminToken = loginResp.AccessToken
 
 	// --- STEP 4: Create Product (Admin) ---
 	prodReq := prodModel.CreateProductRequest{
@@ -100,7 +102,7 @@ func (s *PurchaseFlowTestSuite) TestFullPurchaseJourney() {
 		CategoryID: 1,
 	}
 	// Note: We need a category first
-	s.db.Create(&struct{ID uint; Name string; Slug string; IsActive bool}{ID: 1, Name: "Tech", Slug: "tech", IsActive: true})
+	s.db.Create(&catModel.Category{ID: 1, Name: "Tech", Slug: "tech", IsActive: true})
 	
 	w = s.doRequest("POST", "/api/v1/products", prodReq, s.adminToken)
 	s.Equal(http.StatusCreated, w.Code)
@@ -138,11 +140,12 @@ func (s *PurchaseFlowTestSuite) TestFullPurchaseJourney() {
 	w = s.doRequest("POST", "/api/v1/payments/initiate", payReq, s.token)
 	s.Equal(http.StatusCreated, w.Code)
 	
-	var payResp struct {
-		Data payModel.PaymentResponse `json:"data"`
-	}
+	var payResp payServer.PaymentResponse
 	json.Unmarshal(w.Body.Bytes(), &payResp)
-	providerRef := payResp.Data.ProviderRef
+	var providerRef string
+	if payResp.ProviderRef != nil {
+		providerRef = *payResp.ProviderRef
+	}
 
 	// --- STEP 9: Confirm Payment ---
 	confirmReq := payModel.ConfirmPaymentRequest{
@@ -156,11 +159,9 @@ func (s *PurchaseFlowTestSuite) TestFullPurchaseJourney() {
 	w = s.doRequest("GET", "/api/v1/orders/1", nil, s.token)
 	s.Equal(http.StatusOK, w.Code)
 	
-	var orderResp struct {
-		Data orderModel.OrderResponse `json:"data"`
-	}
+	var orderResp orderServer.OrderResponse
 	json.Unmarshal(w.Body.Bytes(), &orderResp)
-	s.Equal("CONFIRMED", orderResp.Data.Status)
+	s.Equal("CONFIRMED", string(orderResp.Status))
 }
 
 func (s *PurchaseFlowTestSuite) doRequest(method, path string, body interface{}, token string) *httptest.ResponseRecorder {

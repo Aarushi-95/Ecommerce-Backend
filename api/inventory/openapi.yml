@@ -1,104 +1,73 @@
 openapi: "3.0.3"
 info:
-  title: "Inventory API"
+  title: "ECommerce Inventory API"
+  description: "Provides operations for stock and inventory management."
   version: "1.0.0"
-  description: "Stock and inventory management."
+
 security:
   - Scopes: []
   - Roles: []
-servers:
-  - url: http://localhost:8080/api/v1
-
-components:
-  securitySchemes:
-    BearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: JWT token obtained from /auth/login or /auth/register.
-    Scopes:
-      type: oauth2
-      flows:
-        clientCredentials:
-          tokenUrl: /api/v1/auth/token
-          scopes:
-            read:all: "Read access"
-            write:all: "Write access"
-    Roles:
-      type: apiKey
-      in: header
-      name: X-User-Role
-      description: "RBAC role documentation. Allowed values: ADMIN, CUSTOMER, SELLER."
-  schemas:
-    Envelope:
-      type: object
-      properties:
-        success: { type: boolean }
-        data: { type: object }
-        error: { $ref: "#/components/schemas/ErrorBody" }
-        meta: { type: object }
-    ErrorBody:
-      type: object
-      properties:
-        code: { type: integer }
-        message: { type: string }
-    SetStockRequest:
-      type: object
-      required: [product_id, quantity_on_hand]
-      properties:
-        product_id: { type: integer }
-        quantity_on_hand: { type: integer, minimum: 0 }
-        reorder_point: { type: integer, minimum: 0 }
-        reorder_quantity: { type: integer, minimum: 0 }
-    AdjustStockRequest:
-      type: object
-      required: [change, reason]
-      properties:
-        change: { type: integer }
-        reason: { type: string, minLength: 1 }
-        reference: { type: string }
-    ReserveStockRequest:
-      type: object
-      required: [product_id, quantity]
-      properties:
-        product_id: { type: integer }
-        quantity: { type: integer, minimum: 1 }
-        reference: { type: string }
-  responses:
-    ErrorResponse:
-      description: Error response
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Envelope"
 
 paths:
-  /inventory:
+  /api/v1/inventory:
     get:
-      tags: [Inventory]
-      summary: "List all inventory records"
-      description: "Returns paginated list. ADMIN and SELLER only."
+      tags:
+        - Inventory
+      summary: List Inventory
+      description: |
+        Returns a paginated, filterable list of inventory records. Admin and Seller only.
+        Supported sort fields listed below.
+        ```json
+        ["id", "available_qty", "created_at"]
+        ```
+        Supported filter fields listed below.
+        ```json
+        ["id", "product_id"]
+        ```
       security:
-        - Scopes: ["read:all"]
-        - Roles:
-            [
-              "ADMIN",
-              "SELLER",
-            ]
+        - Scopes: ["read:all", "read:inventory"]
+        - Roles: ["Admin", "Seller"]
       parameters:
-        - name: page_size
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
-        - name: page_token
-          in: query
-          schema: { type: string }
-      responses:
-        "200":
-          description: "Inventory list"
+        - name: "filters"
+          description: |
+            Return inventory records that match the supported filters listed below.
+            ```json
+            ["id", "product_id"]
+          in: "query"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Envelope"
+                $ref: "#/components/schemas/InventoryFilter"
+        - name: "sortBy"
+          description: |
+            Return inventory records sorted by the specified field and order. Supported fields listed below.
+            ```json
+            ["id", "available_qty", "created_at"]
+          in: "query"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sort"
+        - name: "pageSize"
+          description: "Number of records to return per page. Must be a multiple of 10. Default value is 10, maximum value is 100. Exclusive with pageToken."
+          in: "query"
+          schema:
+            type: "integer"
+            multipleOf: 10
+            maximum: 100
+            minimum: 10
+        - name: "pageToken"
+          description: "Which page of results to return. Exclusive with pageSize."
+          in: "query"
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "List of Inventory records"
+          $ref: "#/components/responses/InventoryListResponse"
+        "400":
+          description: "Invalid"
+          $ref: "#/components/responses/ErrorResponse"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -109,30 +78,21 @@ paths:
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-  /inventory/product/{productId}:
+  /api/v1/inventory/product/{productId}:
     get:
-      tags: [Inventory]
-      summary: "Get inventory by product"
-      description: "Retrieve record for product. ADMIN and SELLER only."
+      tags:
+        - Inventory
+      summary: Get Inventory by Product
+      description: Retrieve the inventory record for a specific product. Admin and Seller only.
       security:
-        - Scopes: ["read:all"]
-        - Roles:
-            [
-              "ADMIN",
-              "SELLER",
-            ]
+        - Scopes: ["read:all", "read:inventory"]
+        - Roles: ["Admin", "Seller"]
       parameters:
-        - name: productId
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: "#/components/parameters/ProductId"
       responses:
         "200":
-          description: "Record found"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          description: "Inventory record found"
+          $ref: "#/components/responses/InventoryResponse"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -146,71 +106,57 @@ paths:
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-  /inventory/set:
+  /api/v1/inventory/set:
     post:
-      tags: [Inventory]
-      summary: "Set stock level"
-      description: "Set absolute stock. ADMIN and SELLER only."
+      tags:
+        - Inventory
+      summary: Set Stock Level
+      description: Set absolute stock level for a product. Admin and Seller only.
       security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "ADMIN",
-              "SELLER",
-            ]
+        - Scopes: ["write:all", "write:inventory"]
+        - Roles: ["Admin", "Seller"]
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SetStockRequest"
+        $ref: "#/components/requestBodies/SetStockRequest"
       responses:
         "200":
           description: "Stock set"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          $ref: "#/components/responses/InventoryResponse"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
         "403":
           description: "Forbidden"
           $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found — product not found"
+          $ref: "#/components/responses/ErrorResponse"
         "500":
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-  /inventory/product/{productId}/adjust:
+  /api/v1/inventory/product/{productId}/adjust:
     post:
-      tags: [Inventory]
-      summary: "Adjust stock level"
-      description: "Apply delta adjustment. ADMIN and SELLER only."
+      tags:
+        - Inventory
+      summary: Adjust Stock Level
+      description: Apply a delta adjustment to stock. Admin and Seller only.
       security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "ADMIN",
-              "SELLER",
-            ]
+        - Scopes: ["write:all", "write:inventory"]
+        - Roles: ["Admin", "Seller"]
       parameters:
-        - name: productId
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: "#/components/parameters/ProductId"
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AdjustStockRequest"
+        $ref: "#/components/requestBodies/AdjustStockRequest"
       responses:
         "200":
           description: "Stock adjusted"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          $ref: "#/components/responses/InventoryResponse"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -224,31 +170,24 @@ paths:
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-  /inventory/reserve:
+  /api/v1/inventory/reserve:
     post:
-      tags: [Inventory]
-      summary: "Reserve stock"
-      description: "Atomically reserve stock. ADMIN and CUSTOMER only."
+      tags:
+        - Inventory
+      summary: Reserve Stock
+      description: Atomically reserve stock for an order. Admin and Customer only.
       security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "ADMIN",
-              "CUSTOMER",
-            ]
+        - Scopes: ["write:all", "write:inventory"]
+        - Roles: ["Admin", "Customer"]
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ReserveStockRequest"
+        $ref: "#/components/requestBodies/ReserveStockRequest"
       responses:
         "200":
           description: "Stock reserved"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          $ref: "#/components/responses/InventoryResponse"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -256,8 +195,306 @@ paths:
           description: "Forbidden"
           $ref: "#/components/responses/ErrorResponse"
         "409":
-          description: "Conflict"
+          description: "Conflict — insufficient stock"
           $ref: "#/components/responses/ErrorResponse"
         "500":
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
+
+components:
+  securitySchemes:
+    Scopes:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: "${AUTH_TOKEN_URL}"
+          scopes:
+            read:all: "Read access to all resources"
+            write:all: "Write access to all resources"
+            read:inventory: "Read Inventory"
+            write:inventory: "Full access to Inventory"
+    Roles:
+      type: apiKey
+      in: header
+      name: X-JWT-Token
+
+  parameters:
+    ProductId:
+      name: "productId"
+      in: "path"
+      description: "ID of the Product"
+      required: true
+      schema:
+        type: integer
+        format: int64
+
+  schemas:
+    InventoryResponse:
+      type: object
+      description: "Inventory record for a product"
+      properties:
+        id:
+          type: integer
+          format: int64
+        product_id:
+          type: integer
+          format: int64
+        quantity_on_hand:
+          type: integer
+        available_qty:
+          type: integer
+        reserved_qty:
+          type: integer
+        reorder_point:
+          type: integer
+          nullable: true
+        reorder_quantity:
+          type: integer
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - product_id
+        - quantity_on_hand
+        - available_qty
+        - reserved_qty
+        - created_at
+        - updated_at
+
+    SetStockRequest:
+      type: object
+      description: "Set absolute stock level payload"
+      properties:
+        product_id:
+          type: integer
+          format: int64
+        quantity_on_hand:
+          type: integer
+          minimum: 0
+        reorder_point:
+          type: integer
+          minimum: 0
+          nullable: true
+        reorder_quantity:
+          type: integer
+          minimum: 0
+          nullable: true
+      required:
+        - product_id
+        - quantity_on_hand
+
+    AdjustStockRequest:
+      type: object
+      description: "Delta stock adjustment payload"
+      properties:
+        change:
+          type: integer
+          description: "Positive to add stock, negative to remove"
+        reason:
+          type: string
+          minLength: 1
+        reference:
+          type: string
+          nullable: true
+      required:
+        - change
+        - reason
+
+    ReserveStockRequest:
+      type: object
+      description: "Stock reservation payload"
+      properties:
+        product_id:
+          type: integer
+          format: int64
+        quantity:
+          type: integer
+          minimum: 1
+        reference:
+          type: string
+          nullable: true
+      required:
+        - product_id
+        - quantity
+
+    PaginationInfo:
+      type: object
+      properties:
+        pageSize:
+          type: integer
+        totalCountApprox:
+          type: integer
+        pageTokens:
+          type: array
+          items:
+            type: string
+            minLength: 1
+
+    Sort:
+      type: object
+      description: "Specifies the field and direction to sort results by."
+      properties:
+        field:
+          type: string
+          minLength: 1
+          description: "The field to sort by"
+          default: "id"
+          enum:
+            - id
+            - available_qty
+            - created_at
+        order:
+          type: string
+          minLength: 1
+          description: "Sorting order"
+          enum:
+            - DESC
+            - ASC
+          default: DESC
+      required:
+        - field
+        - order
+
+    InventoryFilter:
+      type: array
+      items:
+        $ref: "#/components/schemas/Filter"
+
+    Filter:
+      type: object
+      description: "A filter definition. Use oneOf sub-types to express the filter condition."
+      properties:
+        field:
+          type: string
+          minLength: 1
+          enum:
+            - id
+            - product_id
+      oneOf:
+        - $ref: "#/components/schemas/IsFilter"
+        - $ref: "#/components/schemas/IsNotFilter"
+        - $ref: "#/components/schemas/IsNullFilter"
+
+    IsFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [is]
+        field:
+          type: string
+          minLength: 1
+        value:
+          oneOf:
+            - type: array
+              items:
+                type: number
+              minItems: 1
+            - type: array
+              items:
+                type: string
+              minItems: 1
+      required:
+        - type
+        - field
+        - value
+      description: "Checks if a field equals the specified value."
+
+    IsNotFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [isNot]
+        field:
+          type: string
+          minLength: 1
+        value:
+          oneOf:
+            - type: array
+              items:
+                type: number
+              minItems: 1
+            - type: array
+              items:
+                type: string
+              minItems: 1
+      required:
+        - type
+        - field
+        - value
+      description: "Checks if a field does NOT equal the specified value."
+
+    IsNullFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [isNull]
+        field:
+          type: string
+          minLength: 1
+      required:
+        - type
+        - field
+      description: "Checks if a field is null."
+
+  requestBodies:
+    SetStockRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/SetStockRequest"
+    AdjustStockRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AdjustStockRequest"
+    ReserveStockRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ReserveStockRequest"
+
+  responses:
+    InventoryResponse:
+      description: "Inventory record"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/InventoryResponse"
+    InventoryListResponse:
+      description: "Inventory List"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InventoryResponse"
+              paginationInfo:
+                $ref: "#/components/schemas/PaginationInfo"
+    ErrorResponse:
+      description: "Error Response"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              errorCode:
+                type: string
+              message:
+                type: string

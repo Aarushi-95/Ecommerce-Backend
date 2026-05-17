@@ -96,21 +96,13 @@ func (s *categoryServiceImpl) UpdateCategory(ctx context.Context, id uint, req m
 	if err != nil {
 		return nil, apperror.MapGORMErrorWithMessage(err, fmt.Sprintf("category %d not found", id))
 	}
-	if req.Name != "" {
-		cat.Name = req.Name
-	}
-	if req.Description != "" {
-		cat.Description = req.Description
-	}
-	if req.ImageURL != "" {
-		cat.ImageURL = req.ImageURL
-	}
+	cat.Name = req.Name
+	cat.Description = req.Description
+	cat.ImageURL = req.ImageURL
 	if req.IsActive != nil {
 		cat.IsActive = *req.IsActive
 	}
-	if req.SortOrder != 0 {
-		cat.SortOrder = req.SortOrder
-	}
+	cat.SortOrder = req.SortOrder
 	if err := s.repo.Save(ctx, cat); err != nil {
 		return nil, err
 	}

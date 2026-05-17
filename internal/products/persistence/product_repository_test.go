@@ -37,7 +37,10 @@ func (s *ProductRepoTestSuite) SetupSuite() {
 				WithOccurrence(2).
 				WithStartupTimeout(15*time.Second)),
 	)
-	s.NoError(err)
+	if err != nil {
+		s.T().Skipf("skipping integration test: docker not available: %v", err)
+		return
+	}
 	s.container = pgContainer
 
 	connStr, err := pgContainer.ConnectionString(ctx, "sslmode=disable")
@@ -55,15 +58,23 @@ func (s *ProductRepoTestSuite) SetupSuite() {
 }
 
 func (s *ProductRepoTestSuite) TearDownSuite() {
-	s.container.Terminate(context.Background())
+	if s.container != nil {
+		s.container.Terminate(context.Background())
+	}
 }
 
 func (s *ProductRepoTestSuite) SetupTest() {
+	if s.db == nil {
+		return
+	}
 	// Clean tables before each test
 	s.db.Exec("TRUNCATE TABLE products RESTART IDENTITY CASCADE")
 }
 
 func (s *ProductRepoTestSuite) TestCreateAndGet() {
+	if s.db == nil {
+		s.T().Skip("docker not available")
+	}
 	ctx := context.Background()
 	p := &model.Product{
 		Name: "Test Phone",
@@ -93,6 +104,9 @@ func (s *ProductRepoTestSuite) TestCreateAndGet() {
 }
 
 func (s *ProductRepoTestSuite) TestListFiltering() {
+	if s.db == nil {
+		s.T().Skip("docker not available")
+	}
 	ctx := context.Background()
 	
 	// Seed 3 products

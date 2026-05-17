@@ -36,13 +36,19 @@ func NewProductRepository(db *gorm.DB, logger *zap.Logger) ProductRepository {
 func (r *productRepositoryImpl) FindBySKU(ctx context.Context, sku string) (*model.Product, error) {
 	var p model.Product
 	err := r.GetDB(ctx).WithContext(ctx).Where("sku = ?", sku).First(&p).Error
-	return &p, err
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
 }
 
 func (r *productRepositoryImpl) FindBySlug(ctx context.Context, slug string) (*model.Product, error) {
 	var p model.Product
 	err := r.GetDB(ctx).WithContext(ctx).Where("slug = ?", slug).First(&p).Error
-	return &p, err
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
 }
 
 func (r *productRepositoryImpl) ListProducts(ctx context.Context, filter string, pageSize *int, cursorIDs []int64, sortBy types.SortBy) ([]model.Product, types.PaginationInfo, error) {

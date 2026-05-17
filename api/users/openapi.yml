@@ -1,113 +1,73 @@
 openapi: "3.0.3"
 info:
-  title: "Users API"
+  title: "ECommerce Users API"
+  description: "Provides operations for user profile management and role administration."
   version: "1.0.0"
-  description: "User profile management and role administration."
+
 security:
   - Scopes: []
   - Roles: []
-servers:
-  - url: http://localhost:8080/api/v1
-
-components:
-  securitySchemes:
-    BearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: JWT token obtained from /auth/login or /auth/register.
-    Scopes:
-      type: oauth2
-      flows:
-        clientCredentials:
-          tokenUrl: /api/v1/auth/token
-          scopes:
-            read:all: "Read access"
-            write:all: "Write access"
-    Roles:
-      type: apiKey
-      in: header
-      name: X-User-Role
-      description: "RBAC role documentation. Allowed values: ADMIN, CUSTOMER, SELLER."
-  schemas:
-    Envelope:
-      type: object
-      properties:
-        success: { type: boolean }
-        data: { type: object }
-        error: { $ref: "#/components/schemas/ErrorBody" }
-        meta: { type: object }
-    ErrorBody:
-      type: object
-      properties:
-        code: { type: integer }
-        message: { type: string }
-    UpdateUserRequest:
-      type: object
-      properties:
-        first_name: { type: string }
-        last_name: { type: string }
-        phone: { type: string }
-        avatar: { type: string }
-    UpdateUserRoleRequest:
-      type: object
-      required: [role]
-      properties:
-        role:
-          type: string
-          enum: [ADMIN, CUSTOMER, SELLER]
-    ChangePasswordRequest:
-      type: object
-      required: [old_password, new_password]
-      properties:
-        old_password: { type: string }
-        new_password: { type: string, minLength: 8 }
-    UserResponse:
-      type: object
-      properties:
-        id: { type: integer }
-        first_name: { type: string }
-        last_name: { type: string }
-        email: { type: string }
-        role:
-          type: string
-          enum: [ADMIN, CUSTOMER, SELLER]
-        is_active: { type: boolean }
-        created_at: { type: string, format: date-time }
-  responses:
-    ErrorResponse:
-      description: Error response
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Envelope"
 
 paths:
-  /users:
+  /api/v1/users:
     get:
-      tags: [Users]
-      summary: "List all users"
-      description: "Returns a paginated list of all users. ADMIN only."
+      tags:
+        - Users
+      summary: List All Users
+      description: |
+        Returns a paginated, filterable list of all users.
+        Supported sort fields listed below.
+        ```json
+        ["id", "email", "first_name", "last_name", "role", "created_at"]
+        ```
+        Supported filter fields listed below.
+        ```json
+        ["id", "role", "is_active", "email"]
+        ```
       security:
-        - Scopes: ["read:all"]
-        - Roles:
-            [
-              "ADMIN",
-            ]
+        - Scopes: ["read:all", "write:all", "read:users", "write:users"]
+        - Roles: ["Admin"]
       parameters:
-        - name: page_size
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
-        - name: page_token
-          in: query
-          schema: { type: string }
-      responses:
-        "200":
-          description: "Paginated list of users"
+        - name: "filters"
+          description: |
+            Return users that match the supported filters listed below.
+            ```json
+            ["id", "role", "is_active", "email"]
+          in: "query"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Envelope"
+                $ref: "#/components/schemas/UserFilter"
+        - name: "sortBy"
+          description: |
+            Return users sorted by the specified field and order. Supported fields listed below.
+            ```json
+            ["id", "email", "first_name", "last_name", "role", "created_at"]
+          in: "query"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sort"
+        - name: "pageSize"
+          description: "Number of users to return per page. Must be a multiple of 10. Default value is 10, maximum value is 100. Exclusive with pageToken."
+          in: "query"
+          schema:
+            type: "integer"
+            multipleOf: 10
+            maximum: 100
+            minimum: 10
+        - name: "pageToken"
+          description: "Which page of results to return. Exclusive with pageSize."
+          in: "query"
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "List of Users"
+          $ref: "#/components/responses/UserListResponse"
+        "400":
+          description: "Invalid"
+          $ref: "#/components/responses/ErrorResponse"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -118,26 +78,19 @@ paths:
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-  /users/me:
+  /api/v1/users/me:
     get:
-      tags: [Users]
-      summary: "Get current authenticated user profile"
-      description: "Returns the profile of the currently authenticated user."
+      tags:
+        - Users
+      summary: Get Current User
+      description: Returns the profile of the currently authenticated user.
       security:
-        - Scopes: ["read:all"]
-        - Roles:
-            [
-              "ADMIN",
-              "CUSTOMER",
-              "SELLER",
-            ]
+        - Scopes: ["read:all", "read:users"]
+        - Roles: ["Admin", "Customer", "Seller"]
       responses:
         "200":
           description: "Current user profile"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          $ref: "#/components/responses/UserResponse"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -145,31 +98,21 @@ paths:
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-  /users/{id}:
+  /api/v1/users/{id}:
     get:
-      tags: [Users]
-      summary: "Get user by ID"
-      description: "Retrieve a user profile. ADMIN or self."
+      tags:
+        - Users
+      summary: Get User by ID
+      description: Retrieve a user profile. Admin or self only.
       security:
-        - Scopes: ["read:all"]
-        - Roles:
-            [
-              "ADMIN",
-              "CUSTOMER",
-              "SELLER",
-            ]
+        - Scopes: ["read:all", "write:all", "read:users", "write:users"]
+        - Roles: ["Admin", "Customer", "Seller"]
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: "#/components/parameters/Id"
       responses:
         "200":
-          description: "User profile"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          description: "User found"
+          $ref: "#/components/responses/UserResponse"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -183,36 +126,25 @@ paths:
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-    put:
-      tags: [Users]
-      summary: "Update user profile"
-      description: "Update profile fields. ADMIN or self."
+    patch:
+      tags:
+        - Users
+      summary: Update User Profile
+      description: Update profile fields. Admin or self only.
       security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "ADMIN",
-              "CUSTOMER",
-              "SELLER",
-            ]
+        - Scopes: ["write:all", "write:users"]
+        - Roles: ["Admin", "Customer", "Seller"]
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: "#/components/parameters/Id"
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateUserRequest"
+        $ref: "#/components/requestBodies/UpdateUserRequest"
       responses:
         "200":
-          description: "User updated successfully"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          description: "Updated"
+          $ref: "#/components/responses/UserResponse"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -227,23 +159,18 @@ paths:
           $ref: "#/components/responses/ErrorResponse"
 
     delete:
-      tags: [Users]
-      summary: "Delete user"
-      description: "Soft-delete a user account. ADMIN only."
+      tags:
+        - Users
+      summary: Delete User
+      description: Soft-delete a user account. Admin only.
       security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "ADMIN",
-            ]
+        - Scopes: ["write:all", "write:users"]
+        - Roles: ["Admin"]
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: "#/components/parameters/Id"
       responses:
-        "204":
-          description: "User deleted"
+        "200":
+          description: "Deleted"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -257,35 +184,25 @@ paths:
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-  /users/{id}/role:
+  /api/v1/users/{id}/role:
     patch:
-      tags: [Users]
-      summary: "Update user role"
-      description: "Change user role. ADMIN only."
+      tags:
+        - Users
+      summary: Update User Role
+      description: Change a user's role. Admin only.
       security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "ADMIN",
-            ]
+        - Scopes: ["write:all", "write:users"]
+        - Roles: ["Admin"]
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: "#/components/parameters/Id"
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateUserRoleRequest"
+        $ref: "#/components/requestBodies/UpdateUserRoleRequest"
       responses:
         "200":
-          description: "Role updated successfully"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          description: "Updated"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -299,37 +216,25 @@ paths:
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-  /users/{id}/password:
+  /api/v1/users/{id}/password:
     put:
-      tags: [Users]
-      summary: "Change user password"
-      description: "Change own password. ADMIN or self."
+      tags:
+        - Users
+      summary: Change Password
+      description: Change own password. Admin or self only.
       security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "ADMIN",
-              "CUSTOMER",
-              "SELLER",
-            ]
+        - Scopes: ["write:all", "write:users"]
+        - Roles: ["Admin", "Customer", "Seller"]
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: "#/components/parameters/Id"
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ChangePasswordRequest"
+        $ref: "#/components/requestBodies/ChangePasswordRequest"
       responses:
         "200":
-          description: "Password changed successfully"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          description: "Password changed"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -342,3 +247,362 @@ paths:
         "500":
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
+
+components:
+  securitySchemes:
+    Scopes:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: "${AUTH_TOKEN_URL}"
+          scopes:
+            read:all: "Read access to all resources"
+            write:all: "Write access to all resources"
+            read:users: "Read Users"
+            write:users: "Full access to Users"
+    Roles:
+      type: apiKey
+      in: header
+      name: X-JWT-Token
+
+  parameters:
+    Id:
+      name: "id"
+      in: "path"
+      description: "ID of the User"
+      required: true
+      schema:
+        type: integer
+        format: int64
+
+  schemas:
+    IdObject:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+      required:
+        - id
+
+    AddressResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        line1:
+          type: string
+        line2:
+          type: string
+          nullable: true
+        city:
+          type: string
+        state:
+          type: string
+        country:
+          type: string
+        postal_code:
+          type: string
+        is_default:
+          type: boolean
+      required:
+        - id
+        - line1
+        - city
+        - state
+        - country
+        - postal_code
+        - is_default
+
+    UserResponse:
+      type: object
+      description: "User profile"
+      properties:
+        id:
+          type: integer
+          format: int64
+        first_name:
+          type: string
+        last_name:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+          nullable: true
+        role:
+          type: string
+          enum: [Admin, Customer, Seller]
+        is_active:
+          type: boolean
+        avatar:
+          type: string
+          nullable: true
+        addresses:
+          type: array
+          items:
+            $ref: "#/components/schemas/AddressResponse"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - first_name
+        - last_name
+        - email
+        - role
+        - is_active
+        - created_at
+        - updated_at
+
+    UpdateUserRequest:
+      type: object
+      description: "Fields to update on the user profile. All fields are optional."
+      properties:
+        first_name:
+          type: string
+          minLength: 1
+          nullable: true
+        last_name:
+          type: string
+          minLength: 1
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        avatar:
+          type: string
+          nullable: true
+
+    UpdateUserRoleRequest:
+      type: object
+      description: "New role assignment"
+      properties:
+        role:
+          type: string
+          minLength: 1
+          enum: [Admin, Customer, Seller]
+      required:
+        - role
+
+    ChangePasswordRequest:
+      type: object
+      description: "Password change payload"
+      properties:
+        current_password:
+          type: string
+          minLength: 1
+        new_password:
+          type: string
+          minLength: 8
+          maxLength: 128
+      required:
+        - current_password
+        - new_password
+
+    PaginationInfo:
+      type: object
+      properties:
+        pageSize:
+          type: integer
+        totalCountApprox:
+          type: integer
+        pageTokens:
+          type: array
+          items:
+            type: string
+            minLength: 1
+
+    Sort:
+      type: object
+      description: "Specifies the field and direction to sort results by."
+      properties:
+        field:
+          type: string
+          minLength: 1
+          description: "The field to sort by"
+          default: "id"
+          enum:
+            - id
+            - email
+            - first_name
+            - last_name
+            - role
+            - created_at
+        order:
+          type: string
+          minLength: 1
+          description: "Sorting order"
+          enum:
+            - DESC
+            - ASC
+          default: DESC
+      required:
+        - field
+        - order
+
+    UserFilter:
+      type: array
+      items:
+        $ref: "#/components/schemas/Filter"
+
+    Filter:
+      type: object
+      description: "A filter definition. Use oneOf sub-types to express the filter condition."
+      properties:
+        field:
+          type: string
+          minLength: 1
+          enum:
+            - id
+            - role
+            - is_active
+            - email
+      oneOf:
+        - $ref: "#/components/schemas/IsFilter"
+        - $ref: "#/components/schemas/IsNotFilter"
+        - $ref: "#/components/schemas/IncludesFilter"
+        - $ref: "#/components/schemas/IsNullFilter"
+
+    IsFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [is]
+        field:
+          type: string
+          minLength: 1
+        value:
+          oneOf:
+            - type: array
+              items:
+                type: number
+              minItems: 1
+            - type: array
+              items:
+                type: string
+              minItems: 1
+      required:
+        - type
+        - field
+        - value
+      description: "Checks if a field equals the specified value."
+
+    IsNotFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [isNot]
+        field:
+          type: string
+          minLength: 1
+        value:
+          oneOf:
+            - type: array
+              items:
+                type: number
+              minItems: 1
+            - type: array
+              items:
+                type: string
+              minItems: 1
+      required:
+        - type
+        - field
+        - value
+      description: "Checks if a field does NOT equal the specified value."
+
+    IncludesFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [includes]
+        field:
+          type: string
+          minLength: 1
+        value:
+          type: string
+          minLength: 1
+      required:
+        - type
+        - field
+        - value
+      description: "Checks if a substring is present in the field value."
+
+    IsNullFilter:
+      type: object
+      properties:
+        type:
+          type: string
+          minLength: 1
+          enum: [isNull]
+        field:
+          type: string
+          minLength: 1
+      required:
+        - type
+        - field
+      description: "Checks if a field is null."
+
+  requestBodies:
+    UpdateUserRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/UpdateUserRequest"
+    UpdateUserRoleRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/UpdateUserRoleRequest"
+    ChangePasswordRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ChangePasswordRequest"
+
+  responses:
+    UserResponse:
+      description: "User"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/UserResponse"
+    UserListResponse:
+      description: "User List"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UserResponse"
+              paginationInfo:
+                $ref: "#/components/schemas/PaginationInfo"
+    ErrorResponse:
+      description: "Error Response"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              errorCode:
+                type: string
+              message:
+                type: string

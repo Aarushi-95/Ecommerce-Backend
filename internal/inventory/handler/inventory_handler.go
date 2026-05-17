@@ -1,122 +1,345 @@
 package handler
 
 import (
-	"strconv"
+	"context"
+	"errors"
 
+	"github.com/ecommerce/backend/internal/common/apperror"
+	"github.com/ecommerce/backend/internal/common/filters"
 	"github.com/ecommerce/backend/internal/common/middleware"
 	"github.com/ecommerce/backend/internal/common/pagination"
-	"github.com/ecommerce/backend/internal/common/response"
+	"github.com/ecommerce/backend/internal/inventory/mapper"
 	"github.com/ecommerce/backend/internal/inventory/model"
+	"github.com/ecommerce/backend/internal/inventory/server"
 	"github.com/ecommerce/backend/internal/inventory/service"
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 )
 
 type InventoryHandler struct {
 	service service.InventoryService
-	logger  *zap.Logger
 }
 
-func NewInventoryHandler(svc service.InventoryService, logger *zap.Logger) *InventoryHandler {
-	return &InventoryHandler{service: svc, logger: logger}
+func NewInventoryHandler(svc service.InventoryService) *InventoryHandler {
+	return &InventoryHandler{service: svc}
 }
 
-func (h *InventoryHandler) RegisterRoutes(rg *gin.RouterGroup) {
-	inv := rg.Group("/inventory", middleware.AuthRequired())
-	{
-		// ADMIN or SELLER only — stock management
-		inv.GET("", middleware.RoleRequired("ADMIN", "SELLER"), h.ListInventory)
-		inv.GET("/product/:productId", middleware.RoleRequired("ADMIN", "SELLER"), h.GetByProduct)
-		inv.POST("/set", middleware.RoleRequired("ADMIN", "SELLER"), h.SetStock)
-		inv.POST("/product/:productId/adjust", middleware.RoleRequired("ADMIN", "SELLER"), h.AdjustStock)
-
-		// ADMIN or CUSTOMER — stock reservation for orders
-		inv.POST("/reserve", middleware.RoleRequired("ADMIN", "CUSTOMER"), h.ReserveStock)
+// GetApiV1Inventory list inventory.
+func (h *InventoryHandler) GetApiV1Inventory(ctx context.Context, request server.GetApiV1InventoryRequestObject) (server.GetApiV1InventoryResponseObject, error) {
+	ginCtx, ok := ctx.(*gin.Context)
+	if !ok {
+		return server.GetApiV1Inventory500JSONResponse{
+			ErrorCode: ptr("INTERNAL_ERROR"),
+			Message:   ptr("cannot obtain gin context"),
+		}, nil
 	}
-}
 
-func (h *InventoryHandler) ListInventory(c *gin.Context) {
+	role, _ := middleware.GetUserRole(ginCtx)
+	if role != "ADMIN" && role != "SELLER" {
+		return server.GetApiV1Inventory403JSONResponse{
+			ErrorCode: ptr("FORBIDDEN"),
+			Message:   ptr("insufficient permissions"),
+		}, nil
+	}
+
 	var query model.ListInventoryQuery
-	if err := c.ShouldBindQuery(&query); err != nil {
-		response.BadRequest(c, err.Error())
-		return
+	query.PageSize = request.Params.PageSize
+	query.PageToken = request.Params.PageToken
+
+	if request.Params.SortBy != nil {
+		sortField := string(request.Params.SortBy.Field)
+		sortOrder := string(request.Params.SortBy.Order)
+		query.SortField = &sortField
+		query.SortOrder = &sortOrder
 	}
-	invs, pageInfo, err := h.service.ListInventory(c.Request.Context(), query)
+
+	parsedFilters := filters.ParseFilter(request.Params.Filters)
+	for _, f := range parsedFilters {
+		if f.Field == "product_id" && f.Type == "is" {
+			var pid uint
+			hasPid := false
+			if slice, ok := f.Value.([]interface{}); ok && len(slice) > 0 {
+				if floatVal, ok := slice[0].(float64); ok {
+					pid = uint(floatVal)
+					hasPid = true
+				} else if intVal, ok := slice[0].(int64); ok {
+					pid = uint(intVal)
+					hasPid = true
+				} else if intVal, ok := slice[0].(int); ok {
+					pid = uint(intVal)
+					hasPid = true
+				}
+			} else {
+				if floatVal, ok := f.Value.(float64); ok {
+					pid = uint(floatVal)
+					hasPid = true
+				} else if intVal, ok := f.Value.(int64); ok {
+					pid = uint(intVal)
+					hasPid = true
+				} else if intVal, ok := f.Value.(int); ok {
+					pid = uint(intVal)
+					hasPid = true
+				}
+			}
+			if hasPid {
+				query.ProductID = &pid
+			}
+		}
+	}
+
+	invs, pageInfo, err := h.service.ListInventory(ctx, query)
 	if err != nil {
-		response.Error(c, err)
-		return
+		errorCode, msg := mapError(err)
+		return server.GetApiV1Inventory400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: errorCode,
+				Message:   msg,
+			},
+		}, nil
 	}
+
 	pageSize := pagination.DefaultPageSize
 	if query.PageSize != nil {
 		pageSize = *query.PageSize
 	}
-	response.OKWithMeta(c, invs, map[string]interface{}{
-		"page_size": pageSize, "page_tokens": pagination.ToPageTokens(pageInfo.Pages),
-		"total_count_approx": pageInfo.TotalCountApprox,
-	})
+
+	pageTokens := pagination.ToPageTokens(pageInfo.Pages)
+
+	return server.GetApiV1Inventory200JSONResponse{
+		InventoryListResponseJSONResponse: server.InventoryListResponseJSONResponse{
+			Data: mapper.ToServerInventoryResponses(invs),
+			PaginationInfo: &server.PaginationInfo{
+				PageSize:         &pageSize,
+				PageTokens:       &pageTokens,
+				TotalCountApprox: ptr(int(pageInfo.TotalCountApprox)),
+			},
+		},
+	}, nil
 }
 
-func (h *InventoryHandler) GetByProduct(c *gin.Context) {
-	productID, err := parseUint(c, "productId")
-	if err != nil {
-		response.BadRequest(c, "invalid product id")
-		return
+// GetApiV1InventoryProductProductId get inventory by product ID.
+func (h *InventoryHandler) GetApiV1InventoryProductProductId(ctx context.Context, request server.GetApiV1InventoryProductProductIdRequestObject) (server.GetApiV1InventoryProductProductIdResponseObject, error) {
+	ginCtx, ok := ctx.(*gin.Context)
+	if !ok {
+		return server.GetApiV1InventoryProductProductId500JSONResponse{
+			ErrorCode: ptr("INTERNAL_ERROR"),
+			Message:   ptr("cannot obtain gin context"),
+		}, nil
 	}
-	inv, err := h.service.GetByProductID(c.Request.Context(), productID)
-	if err != nil {
-		response.Error(c, err)
-		return
+
+	role, _ := middleware.GetUserRole(ginCtx)
+	if role != "ADMIN" && role != "SELLER" {
+		return server.GetApiV1InventoryProductProductId403JSONResponse{
+			ErrorCode: ptr("FORBIDDEN"),
+			Message:   ptr("insufficient permissions"),
+		}, nil
 	}
-	response.OK(c, inv)
+
+	inv, err := h.service.GetByProductID(ctx, uint(request.ProductId))
+	if err != nil {
+		errorCode, msg := mapError(err)
+		var appErr apperror.AppError
+		if errors.As(err, &appErr) && appErr.StatusCode() == 404 {
+			return server.GetApiV1InventoryProductProductId404JSONResponse{
+				ErrorCode: errorCode,
+				Message:   msg,
+			}, nil
+		}
+		return server.GetApiV1InventoryProductProductId500JSONResponse{
+			ErrorCode: errorCode,
+			Message:   msg,
+		}, nil
+	}
+
+	res := mapper.ToServerInventoryResponse(*inv)
+	return server.GetApiV1InventoryProductProductId200JSONResponse{
+		InventoryResponseJSONResponse: server.InventoryResponseJSONResponse(res),
+	}, nil
 }
 
-func (h *InventoryHandler) SetStock(c *gin.Context) {
-	var req model.SetStockRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
+// PostApiV1InventoryProductProductIdAdjust adjusts inventory stock level.
+func (h *InventoryHandler) PostApiV1InventoryProductProductIdAdjust(ctx context.Context, request server.PostApiV1InventoryProductProductIdAdjustRequestObject) (server.PostApiV1InventoryProductProductIdAdjustResponseObject, error) {
+	ginCtx, ok := ctx.(*gin.Context)
+	if !ok {
+		return server.PostApiV1InventoryProductProductIdAdjust500JSONResponse{
+			ErrorCode: ptr("INTERNAL_ERROR"),
+			Message:   ptr("cannot obtain gin context"),
+		}, nil
 	}
-	inv, err := h.service.SetStock(c.Request.Context(), req)
+
+	role, _ := middleware.GetUserRole(ginCtx)
+	if role != "ADMIN" && role != "SELLER" {
+		return server.PostApiV1InventoryProductProductIdAdjust403JSONResponse{
+			ErrorCode: ptr("FORBIDDEN"),
+			Message:   ptr("insufficient permissions"),
+		}, nil
+	}
+
+	if request.Body == nil {
+		return server.PostApiV1InventoryProductProductIdAdjust400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: ptr("BAD_REQUEST"),
+				Message:   ptr("request body is required"),
+			},
+		}, nil
+	}
+
+	var ref string
+	if request.Body.Reference != nil {
+		ref = *request.Body.Reference
+	}
+
+	req := model.AdjustStockRequest{
+		Change:    request.Body.Change,
+		Reason:    request.Body.Reason,
+		Reference: ref,
+	}
+
+	inv, err := h.service.AdjustStock(ctx, uint(request.ProductId), req)
 	if err != nil {
-		response.Error(c, err)
-		return
+		errorCode, msg := mapError(err)
+		var appErr apperror.AppError
+		if errors.As(err, &appErr) && appErr.StatusCode() == 404 {
+			return server.PostApiV1InventoryProductProductIdAdjust404JSONResponse{
+				ErrorCode: errorCode,
+				Message:   msg,
+			}, nil
+		}
+		return server.PostApiV1InventoryProductProductIdAdjust500JSONResponse{
+			ErrorCode: errorCode,
+			Message:   msg,
+		}, nil
 	}
-	response.OK(c, inv)
+
+	res := mapper.ToServerInventoryResponse(*inv)
+	return server.PostApiV1InventoryProductProductIdAdjust200JSONResponse{
+		InventoryResponseJSONResponse: server.InventoryResponseJSONResponse(res),
+	}, nil
 }
 
-func (h *InventoryHandler) AdjustStock(c *gin.Context) {
-	productID, err := parseUint(c, "productId")
-	if err != nil {
-		response.BadRequest(c, "invalid product id")
-		return
+// PostApiV1InventoryReserve reserves stock.
+func (h *InventoryHandler) PostApiV1InventoryReserve(ctx context.Context, request server.PostApiV1InventoryReserveRequestObject) (server.PostApiV1InventoryReserveResponseObject, error) {
+	ginCtx, ok := ctx.(*gin.Context)
+	if !ok {
+		return server.PostApiV1InventoryReserve500JSONResponse{
+			ErrorCode: ptr("INTERNAL_ERROR"),
+			Message:   ptr("cannot obtain gin context"),
+		}, nil
 	}
-	var req model.AdjustStockRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
+
+	role, _ := middleware.GetUserRole(ginCtx)
+	if role != "ADMIN" && role != "CUSTOMER" {
+		return server.PostApiV1InventoryReserve403JSONResponse{
+			ErrorCode: ptr("FORBIDDEN"),
+			Message:   ptr("insufficient permissions"),
+		}, nil
 	}
-	inv, err := h.service.AdjustStock(c.Request.Context(), productID, req)
-	if err != nil {
-		response.Error(c, err)
-		return
+
+	if request.Body == nil {
+		return server.PostApiV1InventoryReserve400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: ptr("BAD_REQUEST"),
+				Message:   ptr("request body is required"),
+			},
+		}, nil
 	}
-	response.OK(c, inv)
+
+	var ref string
+	if request.Body.Reference != nil {
+		ref = *request.Body.Reference
+	}
+
+	req := model.ReserveStockRequest{
+		ProductID: uint(request.Body.ProductId),
+		Quantity:  request.Body.Quantity,
+		Reference: ref,
+	}
+
+	if err := h.service.ReserveStock(ctx, req); err != nil {
+		errorCode, msg := mapError(err)
+		return server.PostApiV1InventoryReserve400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: errorCode,
+				Message:   msg,
+			},
+		}, nil
+	}
+
+	return server.PostApiV1InventoryReserve200JSONResponse{}, nil
 }
 
-func (h *InventoryHandler) ReserveStock(c *gin.Context) {
-	var req model.ReserveStockRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
+// PostApiV1InventorySet sets stock level.
+func (h *InventoryHandler) PostApiV1InventorySet(ctx context.Context, request server.PostApiV1InventorySetRequestObject) (server.PostApiV1InventorySetResponseObject, error) {
+	ginCtx, ok := ctx.(*gin.Context)
+	if !ok {
+		return server.PostApiV1InventorySet500JSONResponse{
+			ErrorCode: ptr("INTERNAL_ERROR"),
+			Message:   ptr("cannot obtain gin context"),
+		}, nil
 	}
-	if err := h.service.ReserveStock(c.Request.Context(), req); err != nil {
-		response.Error(c, err)
-		return
+
+	role, _ := middleware.GetUserRole(ginCtx)
+	if role != "ADMIN" && role != "SELLER" {
+		return server.PostApiV1InventorySet403JSONResponse{
+			ErrorCode: ptr("FORBIDDEN"),
+			Message:   ptr("insufficient permissions"),
+		}, nil
 	}
-	response.OK(c, gin.H{"message": "stock reserved successfully"})
+
+	if request.Body == nil {
+		return server.PostApiV1InventorySet400JSONResponse{
+			ErrorResponseJSONResponse: server.ErrorResponseJSONResponse{
+				ErrorCode: ptr("BAD_REQUEST"),
+				Message:   ptr("request body is required"),
+			},
+		}, nil
+	}
+
+	var rp int
+	if request.Body.ReorderPoint != nil {
+		rp = *request.Body.ReorderPoint
+	}
+	var rq int
+	if request.Body.ReorderQuantity != nil {
+		rq = *request.Body.ReorderQuantity
+	}
+
+	req := model.SetStockRequest{
+		ProductID:       uint(request.Body.ProductId),
+		QuantityOnHand:  request.Body.QuantityOnHand,
+		ReorderPoint:    rp,
+		ReorderQuantity: rq,
+	}
+
+	inv, err := h.service.SetStock(ctx, req)
+	if err != nil {
+		errorCode, msg := mapError(err)
+		var appErr apperror.AppError
+		if errors.As(err, &appErr) && appErr.StatusCode() == 404 {
+			return server.PostApiV1InventorySet404JSONResponse{
+				ErrorCode: errorCode,
+				Message:   msg,
+			}, nil
+		}
+		return server.PostApiV1InventorySet500JSONResponse{
+			ErrorCode: errorCode,
+			Message:   msg,
+		}, nil
+	}
+
+	res := mapper.ToServerInventoryResponse(*inv)
+	return server.PostApiV1InventorySet200JSONResponse{
+		InventoryResponseJSONResponse: server.InventoryResponseJSONResponse(res),
+	}, nil
 }
 
-func parseUint(c *gin.Context, name string) (uint, error) {
-	n, err := strconv.ParseUint(c.Param(name), 10, 64)
-	return uint(n), err
+func ptr[T any](v T) *T {
+	return &v
+}
+
+func mapError(err error) (errorCode *string, message *string) {
+	var appErr apperror.AppError
+	if errors.As(err, &appErr) {
+		return ptr("ERROR"), ptr(appErr.Error())
+	}
+	return ptr("INTERNAL_ERROR"), ptr("internal server error")
 }

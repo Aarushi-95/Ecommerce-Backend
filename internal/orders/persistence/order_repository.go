@@ -45,7 +45,10 @@ func (r *orderRepositoryImpl) GetOrderWithDetails(ctx context.Context, id uint) 
 		Preload("StatusHistory").
 		Where("id = ?", id).
 		First(&order).Error
-	return &order, err
+	if err != nil {
+		return nil, err
+	}
+	return &order, nil
 }
 
 func (r *orderRepositoryImpl) AddStatusHistory(ctx context.Context, h *model.OrderStatusHistory) error {

@@ -32,13 +32,13 @@ func (Product) TableName() string { return "products" }
 
 // DTOs
 type CreateProductRequest struct {
-	Name         string  `json:"name"          binding:"required,min=2,max=200"`
-	Slug         string  `json:"slug"          binding:"required"`
+	Name         string  `json:"name"`
+	Slug         string  `json:"slug"`
 	Description  string  `json:"description"`
-	SKU          string  `json:"sku"           binding:"required"`
-	Price        float64 `json:"price"         binding:"required,gt=0"`
-	ComparePrice float64 `json:"compare_price" binding:"omitempty,gte=0"`
-	CategoryID   uint    `json:"category_id"   binding:"required"`
+	SKU          string  `json:"sku"`
+	Price        float64 `json:"price"`
+	ComparePrice float64 `json:"compare_price"`
+	CategoryID   uint    `json:"category_id"`
 	Brand        string  `json:"brand"`
 	Tags         string  `json:"tags"`
 	ImageURLs    string  `json:"image_urls"`
@@ -47,10 +47,10 @@ type CreateProductRequest struct {
 }
 
 type UpdateProductRequest struct {
-	Name         string  `json:"name"          binding:"omitempty,min=2,max=200"`
+	Name         string  `json:"name"`
 	Description  string  `json:"description"`
-	Price        float64 `json:"price"         binding:"omitempty,gt=0"`
-	ComparePrice float64 `json:"compare_price" binding:"omitempty,gte=0"`
+	Price        float64 `json:"price"`
+	ComparePrice float64 `json:"compare_price"`
 	CategoryID   uint    `json:"category_id"`
 	Brand        string  `json:"brand"`
 	Tags         string  `json:"tags"`
@@ -81,16 +81,16 @@ type ProductResponse struct {
 }
 
 type ListProductsQuery struct {
-	PageToken  *string  `form:"page_token"`
-	PageSize   *int     `form:"page_size"`
-	SortField  *string  `form:"sort_field"`
-	SortOrder  *string  `form:"sort_order"`
-	CategoryID *uint    `form:"category_id"`
-	SellerID   *uint    `form:"seller_id"`
-	IsActive   *bool    `form:"is_active"`
-	IsFeatured *bool    `form:"is_featured"`
-	MinPrice   *float64 `form:"min_price"`
-	MaxPrice   *float64 `form:"max_price"`
-	Search     *string  `form:"search"`
-	Brand      *string  `form:"brand"`
+	PageToken  *string  `json:"page_token"`
+	PageSize   *int     `json:"page_size"`
+	SortField  *string  `json:"sort_field"`
+	SortOrder  *string  `json:"sort_order"`
+	CategoryID *uint    `json:"category_id"`
+	SellerID   *uint    `json:"seller_id"`
+	IsActive   *bool    `json:"is_active"`
+	IsFeatured *bool    `json:"is_featured"`
+	MinPrice   *float64 `json:"min_price"`
+	MaxPrice   *float64 `json:"max_price"`
+	Search     *string  `json:"search"`
+	Brand      *string  `json:"brand"`
 }

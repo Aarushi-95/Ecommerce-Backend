@@ -1,169 +1,210 @@
 openapi: "3.0.3"
 info:
-  title: "Auth API"
+  title: "ECommerce Auth API"
+  description: "Provides operations for authentication — register, login, and JWT refresh."
   version: "1.0.0"
-  description: "Authentication & token management"
+
 security:
   - Scopes: []
   - Roles: []
-servers:
-  - url: http://localhost:8080/api/v1
+
+paths:
+  /api/v1/auth/register:
+    post:
+      tags:
+        - Auth
+      summary: Register a new user
+      description: Create a new user account and receive a JWT token pair.
+      security:
+        - Scopes: ["write:all", "write:auth"]
+        - Roles: ["Admin", "Customer", "Seller"]
+      requestBody:
+        $ref: "#/components/requestBodies/RegisterRequest"
+      responses:
+        "201":
+          description: "Registered — token pair issued"
+          $ref: "#/components/responses/TokenResponse"
+        "400":
+          description: "Bad Request — validation failure"
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          description: "Conflict — email already registered"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+
+  /api/v1/auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Login and receive JWT tokens
+      description: Validate credentials and receive an access + refresh token pair.
+      security:
+        - Scopes: ["write:all", "write:auth"]
+        - Roles: ["Admin", "Customer", "Seller"]
+      requestBody:
+        $ref: "#/components/requestBodies/LoginRequest"
+      responses:
+        "200":
+          description: "Authenticated — token pair issued"
+          $ref: "#/components/responses/TokenResponse"
+        "400":
+          description: "Bad Request — missing or invalid fields"
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          description: "Unauthorized — invalid credentials"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+
+  /api/v1/auth/refresh:
+    post:
+      tags:
+        - Auth
+      summary: Refresh access token
+      description: Exchange a valid refresh token for a new access token.
+      security:
+        - Scopes: ["write:all", "write:auth"]
+        - Roles: ["Admin", "Customer", "Seller"]
+      requestBody:
+        $ref: "#/components/requestBodies/RefreshRequest"
+      responses:
+        "200":
+          description: "Refreshed — new token pair issued"
+          $ref: "#/components/responses/TokenResponse"
+        "400":
+          description: "Bad Request — missing refresh_token"
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          description: "Unauthorized — refresh token invalid or expired"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
 
 components:
   securitySchemes:
-    BearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: JWT token obtained from /auth/login or /auth/register.
     Scopes:
       type: oauth2
       flows:
         clientCredentials:
-          tokenUrl: /api/v1/auth/token
+          tokenUrl: "${AUTH_TOKEN_URL}"
           scopes:
-            read:all: "Read access"
-            write:all: "Write access"
+            read:all: "Read access to all resources"
+            write:all: "Write access to all resources"
+            write:auth: "Access to authentication endpoints"
     Roles:
       type: apiKey
       in: header
-      name: X-User-Role
-      description: "RBAC role documentation. Allowed values: ADMIN, CUSTOMER, SELLER."
+      name: X-JWT-Token
+
   schemas:
-    Envelope:
-      type: object
-      properties:
-        success: { type: boolean }
-        data: { type: object }
-        error: { $ref: "#/components/schemas/ErrorBody" }
-        meta: { type: object }
-    ErrorBody:
-      type: object
-      properties:
-        code: { type: integer }
-        message: { type: string }
     RegisterRequest:
       type: object
-      required: [first_name, last_name, email, password]
+      description: "New user registration payload"
       properties:
-        first_name: { type: string, minLength: 1 }
-        last_name: { type: string, minLength: 1 }
-        email: { type: string, format: email }
-        password: { type: string, minLength: 8 }
-        phone: { type: string }
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        last_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          minLength: 1
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        phone:
+          type: string
+          nullable: true
+      required:
+        - first_name
+        - last_name
+        - email
+        - password
+
     LoginRequest:
       type: object
-      required: [email, password]
+      description: "Login credentials"
       properties:
-        email: { type: string, format: email }
-        password: { type: string }
+        email:
+          type: string
+          format: email
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+      required:
+        - email
+        - password
+
     RefreshRequest:
       type: object
-      required: [refresh_token]
+      description: "Refresh token payload"
       properties:
-        refresh_token: { type: string }
+        refresh_token:
+          type: string
+          minLength: 1
+      required:
+        - refresh_token
+
     TokenResponse:
       type: object
+      description: "JWT access + refresh token pair"
       properties:
-        access_token: { type: string }
-        refresh_token: { type: string }
-        token_type: { type: string }
-        expires_in: { type: integer }
-  responses:
-    ErrorResponse:
-      description: Error response
+        access_token:
+          type: string
+          minLength: 1
+        refresh_token:
+          type: string
+          minLength: 1
+        expires_in:
+          type: integer
+          description: "Access token lifetime in seconds"
+      required:
+        - access_token
+        - refresh_token
+        - expires_in
+
+  requestBodies:
+    RegisterRequest:
+      required: true
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/Envelope"
+            $ref: "#/components/schemas/RegisterRequest"
+    LoginRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/LoginRequest"
+    RefreshRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/RefreshRequest"
 
-paths:
-  /auth/register:
-    post:
-      tags:
-        - Auth
-      summary: "Register a new user"
-      description: "Create a new user account. No authentication required."
-      security:
-        - Scopes: []
-        - Roles: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RegisterRequest"
-      responses:
-        "201":
-          description: "User registered successfully"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
-        "400":
-          description: "Bad Request"
-          $ref: "#/components/responses/ErrorResponse"
-        "500":
-          description: "Internal Server Error"
-          $ref: "#/components/responses/ErrorResponse"
-
-  /auth/login:
-    post:
-      tags:
-        - Auth
-      summary: "Authenticate user and get tokens"
-      description: "Login with email and password."
-      security:
-        - Scopes: []
-        - Roles: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/LoginRequest"
-      responses:
-        "200":
-          description: "Login successful"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
-        "400":
-          description: "Bad Request"
-          $ref: "#/components/responses/ErrorResponse"
-        "401":
-          description: "Unauthorized"
-          $ref: "#/components/responses/ErrorResponse"
-        "500":
-          description: "Internal Server Error"
-          $ref: "#/components/responses/ErrorResponse"
-
-  /auth/refresh:
-    post:
-      tags:
-        - Auth
-      summary: "Refresh access token"
-      description: "Exchange a refresh token for a new access token."
-      security:
-        - Scopes: []
-        - Roles: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RefreshRequest"
-      responses:
-        "200":
-          description: "Token refreshed successfully"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
-        "401":
-          description: "Unauthorized"
-          $ref: "#/components/responses/ErrorResponse"
-        "500":
-          description: "Internal Server Error"
-          $ref: "#/components/responses/ErrorResponse"
+  responses:
+    TokenResponse:
+      description: "JWT token pair"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/TokenResponse"
+    ErrorResponse:
+      description: "Error Response"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              errorCode:
+                type: string
+              message:
+                type: string

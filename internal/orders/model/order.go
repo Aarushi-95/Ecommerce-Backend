@@ -59,19 +59,19 @@ func (OrderStatusHistory) TableName() string { return "order_status_history" }
 // DTOs
 
 type CreateOrderRequest struct {
-	ShippingAddress string           `json:"shipping_address" binding:"required"`
-	Items           []CreateOrderItem `json:"items"           binding:"required,min=1,dive"`
+	ShippingAddress string           `json:"shipping_address"`
+	Items           []CreateOrderItem `json:"items"`
 	Notes           string           `json:"notes"`
 	Currency        string           `json:"currency"`
 }
 
 type CreateOrderItem struct {
-	ProductID uint `json:"product_id" binding:"required"`
-	Quantity  int  `json:"quantity"   binding:"required,gt=0"`
+	ProductID uint `json:"product_id"`
+	Quantity  int  `json:"quantity"`
 }
 
 type UpdateOrderStatusRequest struct {
-	Status string `json:"status" binding:"required"`
+	Status string `json:"status"`
 	Reason string `json:"reason"`
 }
 
@@ -103,12 +103,12 @@ type OrderItemResponse struct {
 }
 
 type ListOrdersQuery struct {
-	PageToken *string `form:"page_token"`
-	PageSize  *int    `form:"page_size"`
-	SortField *string `form:"sort_field"`
-	SortOrder *string `form:"sort_order"`
-	Status    *string `form:"status"`
-	UserID    *uint   `form:"user_id"`
+	PageToken *string `json:"page_token"`
+	PageSize  *int    `json:"page_size"`
+	SortField *string `json:"sort_field"`
+	SortOrder *string `json:"sort_order"`
+	Status    *string `json:"status"`
+	UserID    *uint   `json:"user_id"`
 }
 
 // ValidTransitions defines the allowed state machine edges.

@@ -3,16 +3,16 @@ package model
 
 // LoginRequest is the payload for POST /auth/login.
 type LoginRequest struct {
-	Email    string `json:"email"    binding:"required,email"`
-	Password string `json:"password" binding:"required"`
+	Email    string `json:"email"`
+	Password string `json:"password"`
 }
 
 // RegisterRequest is the payload for POST /auth/register.
 type RegisterRequest struct {
-	FirstName string `json:"first_name" binding:"required"`
-	LastName  string `json:"last_name"  binding:"required"`
-	Email     string `json:"email"      binding:"required,email"`
-	Password  string `json:"password"   binding:"required,min=8"`
+	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
+	Email     string `json:"email"`
+	Password  string `json:"password"`
 	Phone     string `json:"phone"`
 }
 
@@ -26,5 +26,5 @@ type TokenResponse struct {
 
 // RefreshRequest is the payload for POST /auth/refresh.
 type RefreshRequest struct {
-	RefreshToken string `json:"refresh_token" binding:"required"`
+	RefreshToken string `json:"refresh_token"`
 }

@@ -1,168 +1,66 @@
 openapi: "3.0.3"
 info:
-  title: "Payments API"
+  title: "ECommerce Payments API"
+  description: "Provides operations for payment processing — initiate, confirm, and query payments."
   version: "1.0.0"
-  description: "Payment processing — initiate, confirm, and query payments."
+
 security:
   - Scopes: []
   - Roles: []
-servers:
-  - url: http://localhost:8080/api/v1
-
-components:
-  securitySchemes:
-    BearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: JWT token obtained from /auth/login or /auth/register.
-    Scopes:
-      type: oauth2
-      flows:
-        clientCredentials:
-          tokenUrl: /api/v1/auth/token
-          scopes:
-            read:all: "Read access"
-            write:all: "Write access"
-    Roles:
-      type: apiKey
-      in: header
-      name: X-User-Role
-      description: "RBAC role documentation. Allowed values: ADMIN, CUSTOMER, SELLER."
-  schemas:
-    Envelope:
-      type: object
-      properties:
-        success: { type: boolean }
-        data: { type: object }
-        error: { $ref: "#/components/schemas/ErrorBody" }
-        meta: { type: object }
-    ErrorBody:
-      type: object
-      properties:
-        code: { type: integer }
-        message: { type: string }
-    InitiatePaymentRequest:
-      type: object
-      required: [order_id, provider, method]
-      properties:
-        order_id: { type: integer }
-        provider:
-          type: string
-          enum: [stripe, paypal, cod]
-        method: { type: string }
-        currency: { type: string, default: "USD" }
-    ConfirmPaymentRequest:
-      type: object
-      required: [provider_ref, status]
-      properties:
-        provider_ref: { type: string }
-        status:
-          type: string
-          enum: [COMPLETED, FAILED]
-        reason: { type: string }
-  responses:
-    ErrorResponse:
-      description: Error response
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Envelope"
 
 paths:
-  /payments/initiate:
+  /api/v1/payments/initiate:
     post:
-      tags: [Payments]
-      summary: "Initiate a payment"
-      description: "Start payment flow. CUSTOMER only."
+      tags:
+        - Payments
+      summary: Initiate Payment
+      description: Start a payment flow for an order. Customer only.
       security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "CUSTOMER",
-            ]
+        - Scopes: ["write:all", "write:payments"]
+        - Roles: ["Customer"]
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/InitiatePaymentRequest"
+        $ref: "#/components/requestBodies/InitiatePaymentRequest"
       responses:
         "201":
           description: "Payment initiated"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
+          $ref: "#/components/responses/PaymentResponse"
+        "400":
+          description: "Bad Request"
+          $ref: "#/components/responses/ErrorResponse"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
         "403":
           description: "Forbidden"
           $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found — order not found"
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          description: "Conflict — payment already exists for order"
+          $ref: "#/components/responses/ErrorResponse"
         "500":
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
 
-  /payments/confirm:
+  /api/v1/payments/confirm:
     post:
-      tags: [Payments]
-      summary: "Confirm payment"
-      description: "Record payment outcome. ADMIN or CUSTOMER."
+      tags:
+        - Payments
+      summary: Confirm Payment
+      description: Record the outcome of a payment. Admin or Customer.
       security:
-        - Scopes: ["write:all"]
-        - Roles:
-            [
-              "ADMIN",
-              "CUSTOMER",
-            ]
+        - Scopes: ["write:all", "write:payments"]
+        - Roles: ["Admin", "Customer"]
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ConfirmPaymentRequest"
+        $ref: "#/components/requestBodies/ConfirmPaymentRequest"
       responses:
         "200":
           description: "Payment confirmed"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
-        "401":
-          description: "Unauthorized"
+          $ref: "#/components/responses/PaymentResponse"
+        "400":
+          description: "Bad Request"
           $ref: "#/components/responses/ErrorResponse"
-        "403":
-          description: "Forbidden"
-          $ref: "#/components/responses/ErrorResponse"
-        "500":
-          description: "Internal Server Error"
-          $ref: "#/components/responses/ErrorResponse"
-
-  /payments/{id}:
-    get:
-      tags: [Payments]
-      summary: "Get payment by ID"
-      description: "Retrieve payment details. ADMIN or owner."
-      security:
-        - Scopes: ["read:all"]
-        - Roles:
-            [
-              "ADMIN",
-              "CUSTOMER",
-            ]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      responses:
-        "200":
-          description: "Payment found"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelope"
         "401":
           description: "Unauthorized"
           $ref: "#/components/responses/ErrorResponse"
@@ -175,3 +73,175 @@ paths:
         "500":
           description: "Internal Server Error"
           $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/payments/{id}:
+    get:
+      tags:
+        - Payments
+      summary: Get Payment by ID
+      description: Retrieve payment details. Admin or owner.
+      security:
+        - Scopes: ["read:all", "read:payments"]
+        - Roles: ["Admin", "Customer"]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: "Payment found"
+          $ref: "#/components/responses/PaymentResponse"
+        "401":
+          description: "Unauthorized"
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          description: "Forbidden"
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          description: "Not Found"
+          $ref: "#/components/responses/ErrorResponse"
+        "500":
+          description: "Internal Server Error"
+          $ref: "#/components/responses/ErrorResponse"
+
+components:
+  securitySchemes:
+    Scopes:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: "${AUTH_TOKEN_URL}"
+          scopes:
+            read:all: "Read access to all resources"
+            write:all: "Write access to all resources"
+            read:payments: "Read Payments"
+            write:payments: "Full access to Payments"
+    Roles:
+      type: apiKey
+      in: header
+      name: X-JWT-Token
+
+  parameters:
+    Id:
+      name: "id"
+      in: "path"
+      description: "ID of the Payment"
+      required: true
+      schema:
+        type: integer
+        format: int64
+
+  schemas:
+    PaymentResponse:
+      type: object
+      description: "Payment details"
+      properties:
+        id:
+          type: integer
+          format: int64
+        order_id:
+          type: integer
+          format: int64
+        provider:
+          type: string
+          enum: [stripe, paypal, cod]
+        method:
+          type: string
+          nullable: true
+        amount:
+          type: number
+          format: double
+        currency:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, COMPLETED, FAILED, REFUNDED]
+        provider_ref:
+          type: string
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - order_id
+        - provider
+        - amount
+        - currency
+        - status
+        - created_at
+        - updated_at
+
+    InitiatePaymentRequest:
+      type: object
+      description: "Payment initiation payload"
+      properties:
+        order_id:
+          type: integer
+          format: int64
+        provider:
+          type: string
+          enum: [stripe, paypal, cod]
+        method:
+          type: string
+          nullable: true
+        currency:
+          type: string
+          default: "USD"
+      required:
+        - order_id
+        - provider
+
+    ConfirmPaymentRequest:
+      type: object
+      description: "Payment confirmation payload"
+      properties:
+        provider_ref:
+          type: string
+          minLength: 1
+        status:
+          type: string
+          enum: [COMPLETED, FAILED]
+        reason:
+          type: string
+          nullable: true
+      required:
+        - provider_ref
+        - status
+
+  requestBodies:
+    InitiatePaymentRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/InitiatePaymentRequest"
+    ConfirmPaymentRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ConfirmPaymentRequest"
+
+  responses:
+    PaymentResponse:
+      description: "Payment"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/PaymentResponse"
+    ErrorResponse:
+      description: "Error Response"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              errorCode:
+                type: string
+              message:
+                type: string
